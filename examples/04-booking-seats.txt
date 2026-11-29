@@ -1,0 +1,47 @@
+# Example 04: Booking seats
+#
+# Multi-seat bookings, the seat map before and after, and all-or-nothing
+# behaviour: if any requested seat is taken, nothing is booked.
+#
+# This example contains intentional booking errors, so the exit code is 1.
+
+hall 4 10
+add-movie "Spirited Away" 125
+add-showing M1 2026-12-13 15:00
+
+# The empty seat map.
+seats S1
+
+# Seats need not be adjacent, may be typed in any order and in any letter case.
+# They are confirmed in seat order (row, then seat number).
+book S1 "Alice Tan" b10 B2 b1
+
+# A single seat (the confirmation still says "seats").
+book S1 Bob A5
+
+# A family of four in the back row.
+book S1 "The Lim Family" D4 D5 D6 D7
+
+seats S1
+
+# Carol wants A4, A5 and A6, but A5 is already Bob's. The request fails and
+# none of the three seats is booked.
+book S1 Carol A4 A5 A6
+
+# Every unavailable seat in the request is listed, in seat order.
+book S1 Carol D7 A5 C1 D4
+
+# The same seat may not be requested twice (case does not matter).
+book S1 Carol C1 c1
+
+# The seat map is unchanged: A4 and A6 are still free.
+seats S1
+
+# Carol picks free seats instead.
+book S1 Carol A4 A6
+
+seats S1
+bookings S1
+showings
+
+exit

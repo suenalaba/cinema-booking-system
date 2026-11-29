@@ -1,0 +1,10 @@
+hall 1 1
+add-movie Up 96
+add-showing m9 2026-12-01 10:00
+add-showing M1 2026-12-01 10:00
+seats s9
+bookings s9
+book s9 Bob A1
+booking b9
+cancel b9
+exit

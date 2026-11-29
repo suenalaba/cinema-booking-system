@@ -1,0 +1,39 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 3 rows x 5 seats (15 seats).
+Movie M1 added: Paddington in Peru (106 min).
+Showing S1 added: Paddington in Peru, 2026-12-14 11:00 to 2026-12-14 12:46 SGT.
+Booking B1 confirmed: Alice Tan, S1, seats A1, A2.
+Booking B2 confirmed: Bob, S1, seats B3.
+Booking B3 confirmed: Chen Wei, S1, seats C1, C2, C3.
+B1 | Alice Tan | A1, A2
+B2 | Bob | B3
+B3 | Chen Wei | C1, C2, C3
+Booking B2 cancelled. Seats released: B3.
+B1 | Alice Tan | A1, A2
+B3 | Chen Wei | C1, C2, C3
+Booking B2
+Status: Cancelled
+Customer: Bob
+Showing: S1, Paddington in Peru, 2026-12-14 11:00 to 2026-12-14 12:46 SGT
+Seats: B3
+Error: Booking B2 is already cancelled.
+Booking B4 confirmed: Dina, S1, seats B3.
+Booking B4
+Status: Active
+Customer: Dina
+Showing: S1, Paddington in Peru, 2026-12-14 11:00 to 2026-12-14 12:46 SGT
+Seats: B3
+Seat map for S1: Paddington in Peru, 2026-12-14 11:00 to 2026-12-14 12:46 SGT
+     SCREEN
+   1  2  3  4  5
+A  X  X  .  .  .
+B  .  .  X  .  .
+C  X  X  X  .  .
+Legend: . = available, X = booked
+Available: 9 of 15
+Booking B1 cancelled. Seats released: A1, A2.
+Booking B3 cancelled. Seats released: C1, C2, C3.
+Booking B4 cancelled. Seats released: B3.
+No active bookings for S1.
+S1 | Paddington in Peru, 2026-12-14 11:00 to 2026-12-14 12:46 SGT | 15 of 15 available
+Goodbye.

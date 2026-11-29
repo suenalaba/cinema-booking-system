@@ -1,0 +1,27 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 8 rows x 12 seats (96 seats).
+No movies.
+No showings.
+Movie M1 added: The Matrix (136 min).
+Movie M2 added: Spirited Away (125 min).
+Movie M3 added: Up (96 min).
+Movie M4 added: Dune: Part Two (166 min).
+Error: A movie titled 'The Matrix' already exists (M1).
+M1 | The Matrix | 136 min
+M2 | Spirited Away | 125 min
+M3 | Up | 96 min
+M4 | Dune: Part Two | 166 min
+Showing S1 added: The Matrix, 2026-12-10 19:00 to 2026-12-10 21:16 SGT.
+Error: Showing overlaps with S1: The Matrix, 2026-12-10 19:00 to 2026-12-10 21:16 SGT.
+Showing S2 added: Up, 2026-12-10 21:16 to 2026-12-10 22:52 SGT.
+Showing S3 added: Spirited Away, 2026-12-10 14:00 to 2026-12-10 16:05 SGT.
+Showing S4 added: Dune: Part Two, 2026-12-10 22:52 to 2026-12-11 01:38 SGT.
+Showing S5 added: Spirited Away, 2026-12-12 11:30 to 2026-12-12 13:35 SGT.
+Showing S6 added: The Matrix, 2026-12-11 20:00 to 2026-12-11 22:16 SGT.
+S3 | Spirited Away, 2026-12-10 14:00 to 2026-12-10 16:05 SGT | 96 of 96 available
+S1 | The Matrix, 2026-12-10 19:00 to 2026-12-10 21:16 SGT | 96 of 96 available
+S2 | Up, 2026-12-10 21:16 to 2026-12-10 22:52 SGT | 96 of 96 available
+S4 | Dune: Part Two, 2026-12-10 22:52 to 2026-12-11 01:38 SGT | 96 of 96 available
+S6 | The Matrix, 2026-12-11 20:00 to 2026-12-11 22:16 SGT | 96 of 96 available
+S5 | Spirited Away, 2026-12-12 11:30 to 2026-12-12 13:35 SGT | 96 of 96 available
+Goodbye.

@@ -1,0 +1,4 @@
+hall 1 12
+add-movie Up 96
+add-showing M1 2026-12-01 10:00
+seats S1

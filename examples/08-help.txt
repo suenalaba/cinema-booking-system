@@ -1,0 +1,8 @@
+# Example 08: Help
+#
+# Print the list of commands with their usage and a short description.
+#
+# This script has no 'exit': the session simply ends when the input ends,
+# with no further output and exit code 0.
+
+help

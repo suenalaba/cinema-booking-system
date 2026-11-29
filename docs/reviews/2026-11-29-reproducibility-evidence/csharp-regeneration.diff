@@ -1,0 +1,3929 @@
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/App.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/App.cs
+--- src/CinemaBooking.Cli/App.cs	2026-11-28 23:22:43
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/App.cs	2026-11-29 14:01:42
+@@ -3,14 +3,12 @@
+ 
+ namespace CinemaBooking.Cli;
+ 
+-/// <summary>The session: argument handling, banner, prompt, read-execute-write loop, flushing and exit codes.</summary>
++/// <summary>Argument handling, the session loop, flushing and exit codes (console-session).</summary>
+ internal static class App
+ {
+-    private const string Banner =
++    internal const string Banner =
+         "Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.";
+ 
+-    private const string Prompt = "> ";
+-
+     public static int Run(
+         string[] args,
+         Stream stdin,
+@@ -21,17 +19,19 @@
+     {
+         var writer = new StreamWriter(stdout, new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = false };
+ 
++        Stream source;
++        bool showPrompt;
++        Stream? opened = null;
+         if (args.Length == 0)
+         {
+-            return RunSession(stdin, writer, stdinIsTerminal, beforeExecute);
++            source = stdin;
++            showPrompt = stdinIsTerminal;
+         }
+-
+-        if (args.Length == 2 && string.Equals(args[0], "--file", StringComparison.Ordinal))
++        else if (args.Length == 2 && string.Equals(args[0], "--file", StringComparison.Ordinal))
+         {
+-            Stream source;
+             try
+             {
+-                source = openFile(args[1]);
++                opened = openFile(args[1]);
+             }
+             catch (Exception)
+             {
+@@ -40,56 +40,58 @@
+                 return 2;
+             }
+ 
+-            using (source)
+-            {
+-                return RunSession(source, writer, showPrompt: false, beforeExecute);
+-            }
++            source = opened;
++            showPrompt = false;
+         }
+-
+-        writer.WriteLine("Error: " + Messages.InvalidArguments());
+-        writer.Flush();
+-        return 2;
+-    }
+-
+-    private static int RunSession(Stream source, StreamWriter writer, bool showPrompt, Action<string>? beforeExecute)
+-    {
+-        var processor = new CommandProcessor(new CinemaService(), beforeExecute);
+-        var reader = new InputReader(source);
+-        var anyError = false;
+-
+-        writer.WriteLine(Banner);
+-        writer.Flush();
+-
+-        while (true)
++        else
+         {
+-            if (showPrompt)
+-            {
+-                writer.Write(Prompt);
+-            }
++            writer.WriteLine("Error: " + Messages.InvalidArguments());
++            writer.Flush();
++            return 2;
++        }
+ 
++        try
++        {
++            writer.WriteLine(Banner);
+             writer.Flush();
+ 
+-            var line = reader.ReadLine();
+-            if (line is null)
++            var reader = new InputReader(source);
++            var processor = new CommandProcessor(new CinemaService(), beforeExecute);
++            var anyError = false;
++            while (true)
+             {
+-                break;
+-            }
++                if (showPrompt)
++                {
++                    writer.Write("> ");
++                    writer.Flush();
++                }
+ 
+-            var result = processor.Execute(line);
+-            foreach (var output in result.Lines)
+-            {
+-                writer.WriteLine(output);
++                var line = reader.ReadLine();
++                if (line is null)
++                {
++                    break;
++                }
++
++                var result = processor.Execute(line);
++                foreach (var output in result.Lines)
++                {
++                    writer.WriteLine(output);
++                }
++
++                writer.Flush();
++                anyError |= result.IsError;
++                if (result.ExitRequested)
++                {
++                    break;
++                }
+             }
+ 
+             writer.Flush();
+-            anyError |= result.IsError;
+-            if (result.ExitRequested)
+-            {
+-                break;
+-            }
++            return anyError ? 1 : 0;
+         }
+-
+-        writer.Flush();
+-        return anyError ? 1 : 0;
++        finally
++        {
++            opened?.Dispose();
++        }
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/ArgumentParsers.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/ArgumentParsers.cs
+--- src/CinemaBooking.Cli/ArgumentParsers.cs	2026-11-28 23:21:59
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/ArgumentParsers.cs	2026-11-29 14:00:48
+@@ -1,14 +1,11 @@
+-using System.Globalization;
+ using CinemaBooking.Core;
+ using CinemaBooking.Core.Domain;
+ 
+ namespace CinemaBooking.Cli;
+ 
+-/// <summary>ASCII-only argument parsing with no culture and no overflow.</summary>
++/// <summary>ASCII-only, culture-free argument parsing. Never overflows: long digit strings are out of range.</summary>
+ internal static class ArgumentParsers
+ {
+-    private const int MaxIntDigits = 9;
+-
+     public static bool IsAsciiDigits(string s)
+     {
+         if (s.Length == 0)
+@@ -18,7 +15,7 @@
+ 
+         foreach (var c in s)
+         {
+-            if (c is < '0' or > '9')
++            if (c < '0' || c > '9')
+             {
+                 return false;
+             }
+@@ -36,18 +33,18 @@
+         }
+ 
+         var remainder = token.TrimStart('0');
+-        if (remainder.Length > MaxIntDigits)
++        if (remainder.Length > 9)
+         {
+             return false;
+         }
+ 
+-        var parsed = Accumulate(remainder);
+-        if (parsed < min || parsed > max)
++        var accumulated = Accumulate(remainder);
++        if (accumulated < min || accumulated > max)
+         {
+             return false;
+         }
+ 
+-        value = parsed;
++        value = accumulated;
+         return true;
+     }
+ 
+@@ -60,7 +57,7 @@
+         }
+ 
+         var digits = token[1..];
+-        if (!IsAsciiDigits(digits) || digits[0] == '0' || digits.Length > MaxIntDigits)
++        if (!IsAsciiDigits(digits) || digits[0] == '0' || digits.Length > 9)
+         {
+             return false;
+         }
+@@ -79,13 +76,20 @@
+         }
+ 
+         var c = token[0];
++        var isUpper = c >= 'A' && c <= 'Z';
++        var isLower = c >= 'a' && c <= 'z';
++        if (!isUpper && !isLower)
++        {
++            return false;
++        }
++
+         var rest = token[1..];
+-        if (!(c is >= 'A' and <= 'Z' or >= 'a' and <= 'z') || !IsAsciiDigits(rest) || rest[0] == '0')
++        if (!IsAsciiDigits(rest) || rest[0] == '0')
+         {
+             return false;
+         }
+ 
+-        row = c is >= 'a' and <= 'z' ? (char)(c & ~0x20) : c;
++        row = isLower ? (char)(c & ~0x20) : c;
+         digits = rest;
+         return true;
+     }
+@@ -94,13 +98,15 @@
+     {
+         seat = default;
+         var position = row - 'A' + 1;
+-        if (position > hall.Rows)
++        if (position < 1 || position > hall.Rows)
+         {
+             return false;
+         }
+ 
+-        var max = hall.SeatsPerRow.ToString(CultureInfo.InvariantCulture);
+-        if (digits.Length > max.Length || (digits.Length == max.Length && string.CompareOrdinal(digits, max) > 0))
++        var max = hall.SeatsPerRow.ToString(System.Globalization.CultureInfo.InvariantCulture);
++        var inRange = digits.Length < max.Length
++            || (digits.Length == max.Length && string.CompareOrdinal(digits, max) <= 0);
++        if (!inRange)
+         {
+             return false;
+         }
+@@ -112,24 +118,22 @@
+     public static bool TryParseDateTime(string date, string time, out DateTime value)
+     {
+         value = default;
+-        if (date.Length != 10 || date[4] != '-' || date[7] != '-' || time.Length != 5 || time[2] != ':')
++        if (!HasShape(date, "dddd-dd-dd") || !HasShape(time, "dd:dd"))
+         {
+             return false;
+         }
+ 
+-        if (!IsAsciiDigits(date[..4]) || !IsAsciiDigits(date[5..7]) || !IsAsciiDigits(date[8..10])
+-            || !IsAsciiDigits(time[..2]) || !IsAsciiDigits(time[3..5]))
++        var year = Accumulate(date[..4]);
++        var month = Accumulate(date.Substring(5, 2));
++        var day = Accumulate(date.Substring(8, 2));
++        var hour = Accumulate(time[..2]);
++        var minute = Accumulate(time.Substring(3, 2));
++        if (year < 1 || year > 9999 || month < 1 || month > 12)
+         {
+             return false;
+         }
+ 
+-        var year = Accumulate(date[..4]);
+-        var month = Accumulate(date[5..7]);
+-        var day = Accumulate(date[8..10]);
+-        var hour = Accumulate(time[..2]);
+-        var minute = Accumulate(time[3..5]);
+-        if (year is < 1 or > 9999 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month)
+-            || hour > 23 || minute > 59)
++        if (day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59)
+         {
+             return false;
+         }
+@@ -154,7 +158,7 @@
+ 
+         foreach (var c in s)
+         {
+-            if (c is < ' ' or > '~')
++            if (c < ' ' || c > '~')
+             {
+                 return false;
+             }
+@@ -163,15 +167,34 @@
+         return true;
+     }
+ 
+-    /// <summary>Accumulates a string of at most nine ASCII digits.</summary>
++    private static bool HasShape(string s, string shape)
++    {
++        if (s.Length != shape.Length)
++        {
++            return false;
++        }
++
++        for (var i = 0; i < s.Length; i++)
++        {
++            var ok = shape[i] == 'd' ? s[i] >= '0' && s[i] <= '9' : s[i] == shape[i];
++            if (!ok)
++            {
++                return false;
++            }
++        }
++
++        return true;
++    }
++
++    /// <summary>Accumulates at most 9 ASCII digits (already validated) into an int.</summary>
+     private static int Accumulate(string digits)
+     {
+-        var result = 0;
++        var value = 0;
+         foreach (var c in digits)
+         {
+-            result = (result * 10) + (c - '0');
++            value = (value * 10) + (c - '0');
+         }
+ 
+-        return result;
++        return value;
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/CommandProcessor.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/CommandProcessor.cs
+--- src/CinemaBooking.Cli/CommandProcessor.cs	2026-11-29 10:14:56
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/CommandProcessor.cs	2026-11-29 14:01:21
+@@ -1,16 +1,15 @@
++using System.Globalization;
+ using CinemaBooking.Core;
+ using CinemaBooking.Core.Domain;
+ 
+ namespace CinemaBooking.Cli;
+ 
+ /// <summary>
+-/// Executes one input line and returns its output lines. It is pure with respect to I/O: it never writes, so an output
+-/// failure can never be mistaken for a command error.
++/// Executes one input line: ignore, tokenise, dispatch, check the argument count, then run the per-command checks in
++/// spec order. Pure with respect to I/O: it returns the output lines and never writes them.
+ /// </summary>
+ internal sealed class CommandProcessor(CinemaService service, Action<string>? beforeExecute = null)
+ {
+-    private static readonly CommandResult Empty = new([], false, false);
+-
+     private static readonly (string Keyword, string Usage, string Description)[] Commands =
+     [
+         ("hall", "hall <rows> <seatsPerRow>", "Configure the hall (rows 1-26, seats per row 1-30)."),
+@@ -27,6 +26,8 @@
+         ("exit", "exit", "Exit the application."),
+     ];
+ 
++    private static readonly CommandResult Empty = new([], false, false);
++
+     public CommandResult Execute(string line)
+     {
+         var trimmed = ArgumentParsers.TrimWhitespace(line);
+@@ -41,13 +42,13 @@
+             beforeExecute?.Invoke(line);
+             return Dispatch(tokens);
+         }
+-        catch (TokenizeException e)
++        catch (TokenizeException ex)
+         {
+-            return Error(e.Message);
++            return Error(ex.Message);
+         }
+-        catch (CinemaException e)
++        catch (CinemaException ex)
+         {
+-            return Error(e.Message);
++            return Error(ex.Message);
+         }
+         catch (Exception)
+         {
+@@ -64,16 +65,16 @@
+             return Error(Messages.UnknownCommand(keyword));
+         }
+ 
+-        var (name, usage, _) = Commands[index];
++        var command = Commands[index];
+         var args = tokens.Skip(1).ToArray();
+-        var expected = usage.Split(' ').Length - 1;
+-        var countOk = name == "book" ? args.Length >= 3 : args.Length == expected;
++        var expected = command.Usage.Split(' ').Length - 1;
++        var countOk = command.Keyword == "book" ? args.Length >= 3 : args.Length == expected;
+         if (!countOk)
+         {
+-            return Error(Messages.Usage(usage));
++            return Error(Messages.Usage(command.Usage));
+         }
+ 
+-        return name switch
++        return command.Keyword switch
+         {
+             "hall" => Hall(args),
+             "add-movie" => AddMovie(args),
+@@ -86,7 +87,8 @@
+             "booking" => ShowBooking(args),
+             "bookings" => Bookings(args),
+             "help" => Help(),
+-            _ => new CommandResult(["Goodbye."], false, true),
++            "exit" => new CommandResult(["Goodbye."], false, true),
++            _ => throw new InvalidOperationException($"Unhandled command {command.Keyword}."),
+         };
+     }
+ 
+@@ -103,10 +105,9 @@
+         }
+ 
+         var hall = service.ConfigureHall(rows, seatsPerRow);
+-        return Ok(
+-            $"Hall configured: {hall.Rows} {Formatting.Plural(hall.Rows, "row", "rows")} x " +
+-            $"{hall.SeatsPerRow} {Formatting.Plural(hall.SeatsPerRow, "seat", "seats")} " +
+-            $"({hall.Capacity} {Formatting.Plural(hall.Capacity, "seat", "seats")}).");
++        return Ok(string.Create(
++            CultureInfo.InvariantCulture,
++            $"Hall configured: {hall.Rows} {Formatting.Plural(hall.Rows, "row", "rows")} x {hall.SeatsPerRow} {Formatting.Plural(hall.SeatsPerRow, "seat", "seats")} ({hall.Capacity} {Formatting.Plural(hall.Capacity, "seat", "seats")})."));
+     }
+ 
+     private CommandResult AddMovie(string[] args)
+@@ -123,15 +124,22 @@
+         }
+ 
+         var movie = service.AddMovie(title, minutes);
+-        return Ok($"Movie {movie.Code} added: {movie.Title} ({movie.DurationMinutes} min).");
++        return Ok(string.Create(
++            CultureInfo.InvariantCulture,
++            $"Movie {movie.Code} added: {movie.Title} ({movie.DurationMinutes} min)."));
+     }
+ 
+     private CommandResult Movies()
+     {
+         var movies = service.GetMovies();
+-        return movies.Count == 0
+-            ? Ok("No movies.")
+-            : new CommandResult([.. movies.Select(m => $"{m.Code} | {m.Title} | {m.DurationMinutes} min")], false, false);
++        if (movies.Count == 0)
++        {
++            return Ok("No movies.");
++        }
++
++        return Ok([.. movies.Select(m => string.Create(
++            CultureInfo.InvariantCulture,
++            $"{m.Code} | {m.Title} | {m.DurationMinutes} min"))]);
+     }
+ 
+     private CommandResult AddShowing(string[] args)
+@@ -152,9 +160,6 @@
+         return Ok($"Showing {showing.Code} added: {Formatting.ShowingSummary(showing)}.");
+     }
+ 
+-    // The listings below combine several separately locked service calls, so they are not one atomic snapshot.
+-    // That is safe because the console processes one command at a time (A-22) and the hall cannot change once a
+-    // showing exists (hall/Hall Lock After Scheduling).
+     private CommandResult Showings()
+     {
+         var showings = service.GetShowings();
+@@ -164,28 +169,25 @@
+         }
+ 
+         var total = service.GetHall()!.Capacity;
+-        return new CommandResult(
+-            [.. showings.Select(s =>
+-                $"{s.Code} | {Formatting.ShowingSummary(s)} | {service.CountAvailable(s.Id)} of {total} available")],
+-            false,
+-            false);
++        return Ok([.. showings.Select(s => string.Create(
++            CultureInfo.InvariantCulture,
++            $"{s.Code} | {Formatting.ShowingSummary(s)} | {service.CountAvailable(s.Id)} of {total} available"))]);
+     }
+ 
+     private CommandResult Seats(string[] args)
+     {
+-        var showing = ResolveShowing(args[0]);
++        var showing = FindShowing(args[0]);
+         if (showing is null)
+         {
+             return Error(Messages.ShowingNotFound(args[0]));
+         }
+ 
+-        var lines = SeatMapRenderer.Render(showing, service.GetHall()!, service.GetTakenSeats(showing.Id));
+-        return new CommandResult(lines, false, false);
++        return Ok(SeatMapRenderer.Render(showing, service.GetHall()!, service.GetTakenSeats(showing.Id)));
+     }
+ 
+     private CommandResult Book(string[] args)
+     {
+-        var showing = ResolveShowing(args[0]);
++        var showing = FindShowing(args[0]);
+         if (showing is null)
+         {
+             return Error(Messages.ShowingNotFound(args[0]));
+@@ -198,7 +200,7 @@
+         }
+ 
+         var seatTokens = args[2..];
+-        var parsed = new List<(char Row, string Digits)>();
++        var parsed = new List<(char Row, string Digits)>(seatTokens.Length);
+         foreach (var token in seatTokens)
+         {
+             if (!ArgumentParsers.TryParseSeatToken(token, out var row, out var digits))
+@@ -210,12 +212,12 @@
+         }
+ 
+         var hall = service.GetHall()!;
+-        var seats = new List<SeatId>();
++        var seats = new List<SeatId>(parsed.Count);
+         foreach (var (row, digits) in parsed)
+         {
+             if (!ArgumentParsers.SeatInHall(row, digits, hall, out var seat))
+             {
+-                return Error(Messages.SeatOutOfRange($"{row}{digits}", hall));
++                return Error(Messages.SeatOutOfRange(row + digits, hall));
+             }
+ 
+             seats.Add(seat);
+@@ -231,13 +233,12 @@
+         }
+ 
+         var booking = service.Book(showing.Id, name, seats);
+-        return Ok(
+-            $"Booking {booking.Code} confirmed: {booking.CustomerName}, {showing.Code}, seats {Formatting.SeatList(booking.Seats)}.");
++        return Ok($"Booking {booking.Code} confirmed: {booking.CustomerName}, {showing.Code}, seats {Formatting.SeatList(booking.Seats)}.");
+     }
+ 
+     private CommandResult Cancel(string[] args)
+     {
+-        var booking = ResolveBooking(args[0]);
++        var booking = FindBooking(args[0]);
+         if (booking is null)
+         {
+             return Error(Messages.BookingNotFound(args[0]));
+@@ -249,52 +250,52 @@
+ 
+     private CommandResult ShowBooking(string[] args)
+     {
+-        var booking = ResolveBooking(args[0]);
++        var booking = FindBooking(args[0]);
+         if (booking is null)
+         {
+             return Error(Messages.BookingNotFound(args[0]));
+         }
+ 
+         var showing = service.FindShowing(booking.ShowingId)!;
+-        return new CommandResult(
+-            [
+-                $"Booking {booking.Code}",
+-                $"Status: {(booking.Status == BookingStatus.Active ? "Active" : "Cancelled")}",
+-                $"Customer: {booking.CustomerName}",
+-                $"Showing: {showing.Code}, {Formatting.ShowingSummary(showing)}",
+-                $"Seats: {Formatting.SeatList(booking.Seats)}",
+-            ],
+-            false,
+-            false);
++        return Ok(
++            $"Booking {booking.Code}",
++            $"Status: {(booking.Status == BookingStatus.Active ? "Active" : "Cancelled")}",
++            $"Customer: {booking.CustomerName}",
++            $"Showing: {showing.Code}, {Formatting.ShowingSummary(showing)}",
++            $"Seats: {Formatting.SeatList(booking.Seats)}");
+     }
+ 
+     private CommandResult Bookings(string[] args)
+     {
+-        var showing = ResolveShowing(args[0]);
++        var showing = FindShowing(args[0]);
+         if (showing is null)
+         {
+             return Error(Messages.ShowingNotFound(args[0]));
+         }
+ 
+         var bookings = service.GetActiveBookings(showing.Id);
+-        return bookings.Count == 0
+-            ? Ok($"No active bookings for {showing.Code}.")
+-            : new CommandResult(
+-                [.. bookings.Select(b => $"{b.Code} | {b.CustomerName} | {Formatting.SeatList(b.Seats)}")],
+-                false,
+-                false);
++        if (bookings.Count == 0)
++        {
++            return Ok($"No active bookings for {showing.Code}.");
++        }
++
++        return Ok([.. bookings.Select(b => $"{b.Code} | {b.CustomerName} | {Formatting.SeatList(b.Seats)}")]);
+     }
+ 
+-    private static CommandResult Help() =>
+-        new(["Available commands:", .. Commands.Select(c => $"  {c.Usage.PadRight(46)}{c.Description}")], false, false);
++    private static CommandResult Help()
++    {
++        var lines = new List<string> { "Available commands:" };
++        lines.AddRange(Commands.Select(c => "  " + c.Usage.PadRight(46) + c.Description));
++        return Ok(lines);
++    }
+ 
+-    private Showing? ResolveShowing(string token) =>
++    private Showing? FindShowing(string token) =>
+         ArgumentParsers.TryParseEntityId(token, 'S', out var id) ? service.FindShowing(id) : null;
+ 
+-    private Booking? ResolveBooking(string token) =>
++    private Booking? FindBooking(string token) =>
+         ArgumentParsers.TryParseEntityId(token, 'B', out var id) ? service.FindBooking(id) : null;
+ 
+-    private static CommandResult Ok(string line) => new([line], false, false);
++    private static CommandResult Ok(params IReadOnlyList<string> lines) => new(lines, false, false);
+ 
+-    private static CommandResult Error(string message) => new([$"Error: {message}"], true, false);
++    private static CommandResult Error(string message) => new(["Error: " + message], true, false);
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/InputReader.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/InputReader.cs
+--- src/CinemaBooking.Cli/InputReader.cs	2026-11-29 10:14:41
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/InputReader.cs	2026-11-29 14:02:19
+@@ -3,9 +3,10 @@
+ namespace CinemaBooking.Cli;
+ 
+ /// <summary>
+-/// Reads the command source as bytes, decodes UTF-8 (invalid sequences become U+FFFD per maximal subpart), drops one
+-/// leading U+FEFF, and splits lines on U+000A, removing one U+000D before it or at the end of the input. It returns a
+-/// line as soon as it is complete and never reads further ahead than one line needs.
++/// Reads the command source as UTF-8 bytes and splits it into lines (console-session/Input Decoding And Line
++/// Splitting). Invalid sequences become U+FFFD per maximal subpart, a leading U+FEFF is dropped, lines end at U+000A,
++/// and one U+000D before the terminator (or at the end of the input) is removed. It never reads more than one line
++/// needs, so each line can be executed as soon as it is complete.
+ /// </summary>
+ internal sealed class InputReader(Stream input)
+ {
+@@ -17,28 +18,22 @@
+     private readonly byte[] _bytes = new byte[BufferSize];
+     private readonly char[] _chars = new char[BufferSize + 4];
+     private readonly StringBuilder _pending = new();
+-    private int _scanned;
+     private bool _atStart = true;
+-    private bool _endOfInput;
++    private bool _ended;
+ 
+     public string? ReadLine()
+     {
+         while (true)
+         {
+-            for (var i = _scanned; i < _pending.Length; i++)
++            var newline = IndexOfNewline();
++            if (newline >= 0)
+             {
+-                if (_pending[i] == '\n')
+-                {
+-                    var line = _pending.ToString(0, i);
+-                    _pending.Remove(0, i + 1);
+-                    _scanned = 0;
+-                    return RemoveTrailingCarriageReturn(line);
+-                }
++                var line = _pending.ToString(0, newline);
++                _pending.Remove(0, newline + 1);
++                return StripCarriageReturn(line);
+             }
+ 
+-            _scanned = _pending.Length;
+-
+-            if (_endOfInput)
++            if (_ended)
+             {
+                 if (_pending.Length == 0)
+                 {
+@@ -47,30 +42,29 @@
+ 
+                 var last = _pending.ToString();
+                 _pending.Clear();
+-                _scanned = 0;
+-                return RemoveTrailingCarriageReturn(last);
++                return StripCarriageReturn(last);
+             }
+ 
+             var read = input.Read(_bytes, 0, _bytes.Length);
+-            int count;
++            int charCount;
+             if (read == 0)
+             {
+-                _endOfInput = true;
+-                count = _decoder.GetChars(_bytes, 0, 0, _chars, 0, flush: true);
++                _ended = true;
++                charCount = _decoder.GetChars(_bytes, 0, 0, _chars, 0, flush: true);
+             }
+             else
+             {
+-                count = _decoder.GetChars(_bytes, 0, read, _chars, 0, flush: false);
++                charCount = _decoder.GetChars(_bytes, 0, read, _chars, 0, flush: false);
+             }
+ 
+-            Append(count);
++            Append(charCount);
+         }
+     }
+ 
+-    private void Append(int count)
++    private void Append(int charCount)
+     {
+         var start = 0;
+-        if (_atStart && count > 0)
++        if (_atStart && charCount > 0)
+         {
+             _atStart = false;
+             if (_chars[0] == '\uFEFF')
+@@ -79,9 +73,22 @@
+             }
+         }
+ 
+-        _pending.Append(_chars, start, count - start);
++        _pending.Append(_chars, start, charCount - start);
+     }
+ 
+-    private static string RemoveTrailingCarriageReturn(string line) =>
++    private int IndexOfNewline()
++    {
++        for (var i = 0; i < _pending.Length; i++)
++        {
++            if (_pending[i] == '\n')
++            {
++                return i;
++            }
++        }
++
++        return -1;
++    }
++
++    private static string StripCarriageReturn(string line) =>
+         line.Length > 0 && line[^1] == '\r' ? line[..^1] : line;
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/PosixFdStream.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/PosixFdStream.cs
+--- src/CinemaBooking.Cli/PosixFdStream.cs	2026-11-29 10:22:35
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/PosixFdStream.cs	2026-11-29 14:01:42
+@@ -3,13 +3,12 @@
+ namespace CinemaBooking.Cli;
+ 
+ /// <summary>
+-/// An unbuffered stream over a POSIX file descriptor that uses plain <c>read</c>/<c>write</c>, so it shares the file
+-/// offset with other processes (correct for <c>&gt;&gt;</c>, <c>2&gt;&amp;1</c> and grouped redirections) and writes
+-/// no terminal control sequences. Not used on Windows.
++/// An unbuffered, non-seekable stream over a POSIX file descriptor (non-Windows only). It avoids the terminal control
++/// sequences of the console streams and shares the descriptor's file offset with other processes.
+ /// </summary>
+ internal sealed class PosixFdStream(int fd, bool canRead) : Stream
+ {
+-    private const int Eintr = 4;
++    private const int EINTR = 4;
+ 
+     public override bool CanRead => canRead;
+ 
+@@ -25,6 +24,10 @@
+         set => throw new NotSupportedException();
+     }
+ 
++    public override void Flush()
++    {
++    }
++
+     public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+ 
+     public override int Read(Span<byte> buffer)
+@@ -42,7 +45,11 @@
+                 return (int)n;
+             }
+ 
+-            ThrowUnlessInterrupted();
++            var errno = Marshal.GetLastPInvokeError();
++            if (errno != EINTR)
++            {
++                throw new IOException($"read failed with errno {errno}.");
++            }
+         }
+     }
+ 
+@@ -59,28 +66,18 @@
+                 continue;
+             }
+ 
+-            ThrowUnlessInterrupted();
++            var errno = Marshal.GetLastPInvokeError();
++            if (errno != EINTR)
++            {
++                throw new IOException($"write failed with errno {errno}.");
++            }
+         }
+     }
+ 
+-    public override void Flush()
+-    {
+-    }
+-
+     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+ 
+     public override void SetLength(long value) => throw new NotSupportedException();
+ 
+-    private static void ThrowUnlessInterrupted()
+-    {
+-        var errno = Marshal.GetLastPInvokeError();
+-        if (errno != Eintr)
+-        {
+-            throw new IOException($"I/O error (errno {errno}).");
+-        }
+-    }
+-
+-    // Classic DllImport (not LibraryImport) so the project needs no AllowUnsafeBlocks (design.md build files are exact).
+     [DllImport("libc", EntryPoint = "read", SetLastError = true)]
+     private static extern nint SysRead(int fd, ref byte buffer, nint count);
+ 
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/Program.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/Program.cs
+--- src/CinemaBooking.Cli/Program.cs	2026-11-29 10:23:03
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/Program.cs	2026-11-29 14:01:42
+@@ -4,7 +4,7 @@
+ 
+ internal static class Program
+ {
+-    static int Main(string[] args)
++    private static int Main(string[] args)
+     {
+         var interactive = !Console.IsInputRedirected;
+         if (interactive && args.Length == 0 && OperatingSystem.IsWindows())
+@@ -18,26 +18,7 @@
+             OpenStandard(2, FileAccess.Write));
+     }
+ 
+-    /// <summary>
+-    /// Opens a standard stream. On Windows this uses the console streams. Elsewhere it uses <see cref="PosixFdStream"/>,
+-    /// because the console streams write terminal control sequences when stdout is a terminal.
+-    /// </summary>
+-    internal static Stream OpenStandard(int fd, FileAccess access)
+-    {
+-        if (OperatingSystem.IsWindows())
+-        {
+-            return fd switch
+-            {
+-                0 => Console.OpenStandardInput(),
+-                1 => Console.OpenStandardOutput(),
+-                _ => Console.OpenStandardError(),
+-            };
+-        }
+-
+-        return new PosixFdStream(fd, access == FileAccess.Read);
+-    }
+-
+-    /// <summary>Runs the body. On any exception, tries to write <c>Fatal error.\n</c> to stderr and returns 2.</summary>
++    /// <summary>Runs the body; on any exception tries to write <c>Fatal error.\n</c> to stderr and returns 2.</summary>
+     internal static int Guard(Func<int> body, Stream stderr)
+     {
+         try
+@@ -48,8 +29,7 @@
+         {
+             try
+             {
+-                var bytes = Encoding.UTF8.GetBytes("Fatal error.\n");
+-                stderr.Write(bytes, 0, bytes.Length);
++                stderr.Write("Fatal error.\n"u8);
+                 stderr.Flush();
+             }
+             catch (Exception)
+@@ -59,6 +39,21 @@
+ 
+             return 2;
+         }
++    }
++
++    internal static Stream OpenStandard(int fd, FileAccess access)
++    {
++        if (OperatingSystem.IsWindows())
++        {
++            return fd switch
++            {
++                0 => Console.OpenStandardInput(),
++                1 => Console.OpenStandardOutput(),
++                _ => Console.OpenStandardError(),
++            };
++        }
++
++        return new PosixFdStream(fd, access == FileAccess.Read);
+     }
+ 
+     internal static Stream OpenForReading(string path) =>
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/SeatMapRenderer.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/SeatMapRenderer.cs
+--- src/CinemaBooking.Cli/SeatMapRenderer.cs	2026-11-28 23:22:43
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/SeatMapRenderer.cs	2026-11-29 14:00:48
+@@ -10,7 +10,8 @@
+ {
+     public static IReadOnlyList<string> Render(Showing showing, Hall hall, IReadOnlySet<SeatId> taken)
+     {
+-        var width = 1 + (3 * hall.SeatsPerRow);
++        var seats = hall.SeatsPerRow;
++        var width = 1 + (3 * seats);
+         var lines = new List<string>
+         {
+             $"Seat map for {showing.Code}: {Formatting.ShowingSummary(showing)}",
+@@ -18,7 +19,7 @@
+         };
+ 
+         var header = new StringBuilder(" ");
+-        for (var n = 1; n <= hall.SeatsPerRow; n++)
++        for (var n = 1; n <= seats; n++)
+         {
+             header.Append(n.ToString(CultureInfo.InvariantCulture).PadLeft(3));
+         }
+@@ -29,7 +30,7 @@
+         {
+             var row = (char)('A' + r);
+             var line = new StringBuilder().Append(row);
+-            for (var n = 1; n <= hall.SeatsPerRow; n++)
++            for (var n = 1; n <= seats; n++)
+             {
+                 line.Append(taken.Contains(new SeatId(row, n)) ? "  X" : "  .");
+             }
+@@ -37,8 +38,9 @@
+             lines.Add(line.ToString());
+         }
+ 
++        var available = hall.Capacity - taken.Count;
+         lines.Add("Legend: . = available, X = booked");
+-        lines.Add($"Available: {hall.Capacity - taken.Count} of {hall.Capacity}");
++        lines.Add(string.Create(CultureInfo.InvariantCulture, $"Available: {available} of {hall.Capacity}"));
+         return lines;
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Cli/Tokenizer.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/Tokenizer.cs
+--- src/CinemaBooking.Cli/Tokenizer.cs	2026-11-28 23:21:55
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Cli/Tokenizer.cs	2026-11-29 14:00:48
+@@ -1,6 +1,6 @@
+ namespace CinemaBooking.Cli;
+ 
+-/// <summary>Splits a line into tokens per console-session/Tokenisation. Whitespace is U+0020 and U+0009 only.</summary>
++/// <summary>Splits a line into tokens exactly as console-session/Tokenisation specifies.</summary>
+ internal static class Tokenizer
+ {
+     public static IReadOnlyList<string> Tokenize(string line)
+@@ -32,7 +32,7 @@
+                     throw new TokenizeException();
+                 }
+ 
+-                tokens.Add(line[(i + 1)..close]);
++                tokens.Add(line.Substring(i + 1, close - i - 1));
+                 i = close + 1;
+             }
+             else
+@@ -53,5 +53,5 @@
+         }
+     }
+ 
+-    internal static bool IsWhitespace(char c) => c is ' ' or '\t';
++    internal static bool IsWhitespace(char c) => c == ' ' || c == '\t';
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Core/CinemaException.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/CinemaException.cs
+--- src/CinemaBooking.Core/CinemaException.cs	2026-11-28 23:21:27
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/CinemaException.cs	2026-11-29 13:59:23
+@@ -1,4 +1,4 @@
+ namespace CinemaBooking.Core;
+ 
+-/// <summary>A specified user-facing error. The message is the exact text without the <c>Error: </c> prefix.</summary>
++/// <summary>A specified user error. The message is the exact text without the <c>Error: </c> prefix.</summary>
+ public sealed class CinemaException(string message) : Exception(message);
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Core/CinemaService.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/CinemaService.cs
+--- src/CinemaBooking.Core/CinemaService.cs	2026-11-29 10:14:31
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/CinemaService.cs	2026-11-29 13:59:55
+@@ -3,18 +3,18 @@
+ namespace CinemaBooking.Core;
+ 
+ /// <summary>
+-/// The single source of state. Every public method runs its whole body inside one lock, so every operation is atomic
+-/// with respect to every other: no seat of a showing can ever be held by two active bookings. Each mutation computes
+-/// its result first and changes state last, so it is either fully applied or not applied at all.
++/// The single source of state. Every public method runs its whole body inside one lock, so every operation,
++/// including the availability check and reservation of a booking, is atomic with respect to every other operation.
++/// Every mutation computes its result first and changes state last.
+ /// </summary>
+ public sealed class CinemaService
+ {
+     private readonly object _gate = new();
++    private Hall? _hall;
+     private readonly List<Movie> _movies = [];
+     private readonly List<Showing> _showings = [];
+     private readonly List<Booking> _bookings = [];
+     private readonly Dictionary<int, HashSet<SeatId>> _taken = [];
+-    private Hall? _hall;
+     private int _nextMovieId = 1;
+     private int _nextShowingId = 1;
+     private int _nextBookingId = 1;
+@@ -46,7 +46,7 @@
+     {
+         lock (_gate)
+         {
+-            var existing = _movies.Find(m => Formatting.AsciiEqualsIgnoreCase(m.Title, title));
++            var existing = _movies.FirstOrDefault(m => Formatting.AsciiEqualsIgnoreCase(m.Title, title));
+             if (existing is not null)
+             {
+                 throw new CinemaException(Messages.DuplicateTitle(existing));
+@@ -79,15 +79,15 @@
+     {
+         lock (_gate)
+         {
+-            var movie = FindMovieLocked(movieId);
++            var movie = RequireMovie(movieId);
+             if (_hall is null)
+             {
+                 throw new CinemaException(Messages.NoHall());
+             }
+ 
+-            var showing = new Showing(_nextShowingId, movie, DateTime.SpecifyKind(start, DateTimeKind.Unspecified));
++            var candidate = new Showing(_nextShowingId, movie, DateTime.SpecifyKind(start, DateTimeKind.Unspecified));
+             var conflict = _showings
+-                .Where(s => s.Start < showing.End && showing.Start < s.End)
++                .Where(s => s.Start < candidate.End && candidate.Start < s.End)
+                 .OrderBy(s => s.Start)
+                 .ThenBy(s => s.Id)
+                 .FirstOrDefault();
+@@ -96,10 +96,10 @@
+                 throw new CinemaException(Messages.Overlap(conflict));
+             }
+ 
+-            _showings.Add(showing);
+-            _taken[showing.Id] = [];
++            _showings.Add(candidate);
++            _taken[candidate.Id] = [];
+             _nextShowingId++;
+-            return showing;
++            return candidate;
+         }
+     }
+ 
+@@ -123,7 +123,7 @@
+     {
+         lock (_gate)
+         {
+-            FindShowingLocked(showingId);
++            RequireShowing(showingId);
+             return _hall!.Capacity - _taken[showingId].Count;
+         }
+     }
+@@ -132,7 +132,7 @@
+     {
+         lock (_gate)
+         {
+-            FindShowingLocked(showingId);
++            RequireShowing(showingId);
+             return new HashSet<SeatId>(_taken[showingId]);
+         }
+     }
+@@ -141,9 +141,9 @@
+     {
+         lock (_gate)
+         {
+-            FindShowingLocked(showingId);
++            RequireShowing(showingId);
+             var taken = _taken[showingId];
+-            var unavailable = seats.Where(taken.Contains).Distinct().Order().ToList();
++            var unavailable = seats.Where(taken.Contains).ToList();
+             if (unavailable.Count > 0)
+             {
+                 throw new CinemaException(Messages.SeatsTaken(unavailable));
+@@ -161,7 +161,7 @@
+     {
+         lock (_gate)
+         {
+-            var booking = FindBookingLocked(bookingId);
++            var booking = RequireBooking(bookingId);
+             if (booking.Status == BookingStatus.Cancelled)
+             {
+                 throw new CinemaException(Messages.AlreadyCancelled(booking));
+@@ -186,22 +186,19 @@
+     {
+         lock (_gate)
+         {
+-            FindShowingLocked(showingId);
+-            return
+-            [
+-                .. _bookings
+-                    .Where(b => b.ShowingId == showingId && b.Status == BookingStatus.Active)
+-                    .OrderBy(b => b.Id),
+-            ];
++            RequireShowing(showingId);
++            return [.. _bookings
++                .Where(b => b.ShowingId == showingId && b.Status == BookingStatus.Active)
++                .OrderBy(b => b.Id)];
+         }
+     }
+ 
+-    private Movie FindMovieLocked(int id) =>
+-        id >= 1 && id <= _movies.Count ? _movies[id - 1] : throw new ArgumentException($"Unknown movie id {id}.", nameof(id));
++    private Movie RequireMovie(int id) =>
++        id >= 1 && id <= _movies.Count ? _movies[id - 1] : throw new ArgumentException($"Unknown movie {id}.", nameof(id));
+ 
+-    private Showing FindShowingLocked(int id) =>
+-        id >= 1 && id <= _showings.Count ? _showings[id - 1] : throw new ArgumentException($"Unknown showing id {id}.", nameof(id));
++    private Showing RequireShowing(int id) =>
++        id >= 1 && id <= _showings.Count ? _showings[id - 1] : throw new ArgumentException($"Unknown showing {id}.", nameof(id));
+ 
+-    private Booking FindBookingLocked(int id) =>
+-        id >= 1 && id <= _bookings.Count ? _bookings[id - 1] : throw new ArgumentException($"Unknown booking id {id}.", nameof(id));
++    private Booking RequireBooking(int id) =>
++        id >= 1 && id <= _bookings.Count ? _bookings[id - 1] : throw new ArgumentException($"Unknown booking {id}.", nameof(id));
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Core/Domain/SeatId.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/Domain/SeatId.cs
+--- src/CinemaBooking.Core/Domain/SeatId.cs	2026-11-28 23:21:27
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/Domain/SeatId.cs	2026-11-29 13:59:23
+@@ -1,15 +1,14 @@
+ namespace CinemaBooking.Core.Domain;
+ 
+-/// <summary>A seat: an uppercase row letter A-Z and a seat number of at least 1.</summary>
++/// <summary>A seat: uppercase row letter A..Z and seat number (1 or more). Ordered by row, then number.</summary>
+ public readonly record struct SeatId(char Row, int Number) : IComparable<SeatId>
+ {
+-    /// <summary>Seat order: by row, then by seat number numerically.</summary>
+     public int CompareTo(SeatId other)
+     {
+         var byRow = Row.CompareTo(other.Row);
+         return byRow != 0 ? byRow : Number.CompareTo(other.Number);
+     }
+ 
+-    /// <summary>The canonical form, e.g. <c>A10</c>.</summary>
+-    public override string ToString() => $"{Row}{Number}";
++    public override string ToString() =>
++        string.Concat(Row.ToString(), Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Core/Formatting.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/Formatting.cs
+--- src/CinemaBooking.Core/Formatting.cs	2026-11-28 23:21:27
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/Formatting.cs	2026-11-29 13:59:23
+@@ -4,20 +4,22 @@
+ namespace CinemaBooking.Core;
+ 
+ /// <summary>
+-/// Shared output formatting. Date-times are SGT wall-clock values with <see cref="DateTimeKind.Unspecified"/>; no code
+-/// reads the clock or the host time zone.
++/// Shared output formatting. Date-times are SGT wall-clock values with <see cref="DateTimeKind.Unspecified"/>;
++/// nothing here reads the clock or the host time zone.
+ /// </summary>
+ public static class Formatting
+ {
+-    public static string DateTime(DateTime value) => value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
++    public static string DateTime(DateTime value) =>
++        value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+ 
+-    public static string ShowingSummary(Showing s) => $"{s.Movie.Title}, {DateTime(s.Start)} to {DateTime(s.End)} SGT";
++    public static string ShowingSummary(Showing s) =>
++        $"{s.Movie.Title}, {DateTime(s.Start)} to {DateTime(s.End)} SGT";
+ 
+-    public static string SeatList(IEnumerable<SeatId> seats) => string.Join(", ", seats.Order());
++    public static string SeatList(IEnumerable<SeatId> seats) =>
++        string.Join(", ", seats.Order().Select(seat => seat.ToString()));
+ 
+     public static string Plural(int n, string singular, string plural) => n == 1 ? singular : plural;
+ 
+-    /// <summary>Equal lengths, and each char pair equal after folding only <c>A</c>-<c>Z</c> to <c>a</c>-<c>z</c>.</summary>
+     public static bool AsciiEqualsIgnoreCase(string a, string b)
+     {
+         if (a.Length != b.Length)
+@@ -36,5 +38,5 @@
+         return true;
+     }
+ 
+-    private static char FoldAscii(char c) => c is >= 'A' and <= 'Z' ? (char)(c + ('a' - 'A')) : c;
++    private static char FoldAscii(char c) => c >= 'A' && c <= 'Z' ? (char)(c + ('a' - 'A')) : c;
+ }
+diff --color -ru --exclude=bin --exclude=obj src/CinemaBooking.Core/Messages.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/Messages.cs
+--- src/CinemaBooking.Core/Messages.cs	2026-11-28 23:21:27
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/src/CinemaBooking.Core/Messages.cs	2026-11-29 13:59:55
+@@ -1,8 +1,9 @@
++using System.Globalization;
+ using CinemaBooking.Core.Domain;
+ 
+ namespace CinemaBooking.Core;
+ 
+-/// <summary>Every user-facing error text, without the <c>Error: </c> prefix, exactly as in the specs.</summary>
++/// <summary>Every user-facing error text, exactly as in the specs, without the <c>Error: </c> prefix.</summary>
+ public static class Messages
+ {
+     public static string UnknownCommand(string keyword) =>
+@@ -52,7 +53,9 @@
+     public static string SeatOutOfRange(string canonicalSeat, Hall hall)
+     {
+         var rowRange = hall.Rows == 1 ? "row A" : $"rows A-{hall.LastRow}";
+-        var seatRange = hall.SeatsPerRow == 1 ? "seat 1" : $"seats 1-{hall.SeatsPerRow}";
++        var seatRange = hall.SeatsPerRow == 1
++            ? "seat 1"
++            : "seats 1-" + hall.SeatsPerRow.ToString(CultureInfo.InvariantCulture);
+         return $"Seat '{canonicalSeat}' does not exist in this hall ({rowRange}, {seatRange}).";
+     }
+ 
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/ArgumentParsersTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/ArgumentParsersTests.cs
+--- tests/CinemaBooking.Tests/ArgumentParsersTests.cs	2026-11-29 10:14:51
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/ArgumentParsersTests.cs	2026-11-29 14:04:00
+@@ -5,71 +5,62 @@
+ 
+ public class ArgumentParsersTests
+ {
+-    private const string Setup = "hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\n";
++    private const string ShowingSetup = "hall 3 5\nadd-movie Inception 148\nadd-showing M1 2026-12-01 19:00\n";
+ 
++    private static string AfterSetup(string line)
++    {
++        var lines = TestHarness.Run(ShowingSetup + line + "\n").Stdout.Split('\n');
++        return string.Join("\n", lines.Skip(4));
++    }
++
+     [Fact]
+-    public void LeadingZerosAllowed()
++    public void LowercaseIdentifierAccepted()
+     {
+-        var (stdout, _) = TestHarness.Run("hall 003 05\n");
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Hall configured: 3 rows x 5 seats (15 seats)."), stdout);
++        Assert.StartsWith("Seat map for S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT\n", AfterSetup("seats s1"));
+     }
+ 
+     [Fact]
+-    public void VeryLargeNumber()
++    public void LeadingZeroIsNotAnIdentifier()
+     {
+-        var (stdout, _) = TestHarness.Run("hall 99999999999999999999 5\n");
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Error: Rows must be a whole number from 1 to 26."), stdout);
++        Assert.Equal("Error: Showing 'S01' not found.\n", AfterSetup("seats S01"));
+     }
+ 
+     [Fact]
+-    public void LowercaseIdentifierAccepted()
++    public void HugeNumberDoesNotOverflow()
+     {
+-        var (stdout, _) = TestHarness.Run(Setup + "seats s1\n");
+-        Assert.EndsWith(
+-            TestHarness.Lines(
+-                "Seat map for S1: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT",
+-                "     SCREEN",
+-                "   1  2  3  4  5",
+-                "A  .  .  .  .  .",
+-                "B  .  .  .  .  .",
+-                "C  .  .  .  .  .",
+-                "Legend: . = available, X = booked",
+-                "Available: 15 of 15"),
+-            stdout);
++        var (stdout, _) = TestHarness.Run("booking B99999999999999999999999\n");
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Error: Booking 'B99999999999999999999999' not found."), stdout);
+     }
+ 
+     [Fact]
+-    public void LeadingZeroIsNotAnIdentifier()
++    public void LeadingZerosAllowed()
+     {
+-        var (stdout, _) = TestHarness.Run(Setup + "seats S01\n");
+-        Assert.EndsWith("\nError: Showing 'S01' not found.\n", stdout);
++        var (stdout, _) = TestHarness.Run("hall 003 05\n");
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Hall configured: 3 rows x 5 seats (15 seats)."), stdout);
+     }
+ 
+     [Fact]
+-    public void HugeNumberDoesNotOverflow()
++    public void VeryLargeNumber()
+     {
+-        var (stdout, _) = TestHarness.Run("booking B99999999999999999999999\n");
+-        Assert.Equal(
+-            TestHarness.Lines(TestHarness.Banner, "Error: Booking 'B99999999999999999999999' not found."),
+-            stdout);
++        var (stdout, _) = TestHarness.Run("hall 99999999999999999999 5\n");
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Error: Rows must be a whole number from 1 to 26."), stdout);
+     }
+ 
+     [Theory]
+     [InlineData("1", true, 1)]
+-    [InlineData("0026", true, 26)]
++    [InlineData("0000000000000000026", true, 26)]
+     [InlineData("27", false, 0)]
+     [InlineData("0", false, 0)]
+-    [InlineData("000", false, 0)]
+     [InlineData("", false, 0)]
+     [InlineData("+5", false, 0)]
+     [InlineData("-1", false, 0)]
+     [InlineData(" 5", false, 0)]
+     [InlineData("٥", false, 0)]
+-    [InlineData("1234567890", false, 0)]
+-    public void TryParseWholeNumberAcceptsOnlyAsciiDigitsInRange(string token, bool expected, int value)
++    [InlineData("4294967297", false, 0)]
++    public void TryParseWholeNumberCases(string token, bool ok, int expected)
+     {
+-        Assert.Equal(expected, ArgumentParsers.TryParseWholeNumber(token, 1, 26, out var parsed));
+-        Assert.Equal(value, parsed);
++        Assert.Equal(ok, ArgumentParsers.TryParseWholeNumber(token, 1, 26, out var value));
++        Assert.Equal(expected, value);
+     }
+ 
+     [Theory]
+@@ -79,38 +70,39 @@
+     [InlineData("S0", false, 0)]
+     [InlineData("S", false, 0)]
+     [InlineData("M1", false, 0)]
+-    [InlineData("S1x", false, 0)]
+     [InlineData("S1234567890", false, 0)]
+-    public void TryParseEntityIdMatchesPattern(string token, bool expected, int id)
++    [InlineData("S１", false, 0)]
++    public void TryParseEntityIdCases(string token, bool ok, int expected)
+     {
+-        Assert.Equal(expected, ArgumentParsers.TryParseEntityId(token, 'S', out var parsed));
+-        Assert.Equal(id, parsed);
++        Assert.Equal(ok, ArgumentParsers.TryParseEntityId(token, 'S', out var id));
++        Assert.Equal(expected, id);
+     }
+ 
+     [Theory]
+     [InlineData("a1", true, 'A', "1")]
+     [InlineData("Z30", true, 'Z', "30")]
+-    [InlineData("A0", false, '\0', "")]
+     [InlineData("A01", false, '\0', "")]
++    [InlineData("A0", false, '\0', "")]
+     [InlineData("1A", false, '\0', "")]
+     [InlineData("AA1", false, '\0', "")]
+-    [InlineData("É1", false, '\0', "")]
+-    public void TryParseSeatTokenMatchesPattern(string token, bool expected, char row, string digits)
++    [InlineData("Å1", false, '\0', "")]
++    public void TryParseSeatTokenCases(string token, bool ok, char row, string digits)
+     {
+-        Assert.Equal(expected, ArgumentParsers.TryParseSeatToken(token, out var parsedRow, out var parsedDigits));
+-        Assert.Equal(row, parsedRow);
+-        Assert.Equal(digits, parsedDigits);
++        Assert.Equal(ok, ArgumentParsers.TryParseSeatToken(token, out var actualRow, out var actualDigits));
++        Assert.Equal(row, actualRow);
++        Assert.Equal(digits, actualDigits);
+     }
+ 
+-    [Theory]
+-    [InlineData('C', "5", true)]
+-    [InlineData('D', "1", false)]
+-    [InlineData('A', "6", false)]
+-    [InlineData('A', "10", false)]
+-    [InlineData('A', "99999999999999999999", false)]
+-    public void SeatInHallComparesWithoutOverflow(char row, string digits, bool expected)
++    [Fact]
++    public void SeatInHallComparesWithoutOverflow()
+     {
+-        Assert.Equal(expected, ArgumentParsers.SeatInHall(row, digits, new Hall(3, 5), out _));
++        var hall = new Hall(3, 12);
++        Assert.True(ArgumentParsers.SeatInHall('C', "12", hall, out var seat));
++        Assert.Equal(new SeatId('C', 12), seat);
++        Assert.False(ArgumentParsers.SeatInHall('C', "13", hall, out _));
++        Assert.False(ArgumentParsers.SeatInHall('D', "1", hall, out _));
++        Assert.False(ArgumentParsers.SeatInHall('A', "99999999999999999999", hall, out _));
++        Assert.True(ArgumentParsers.SeatInHall('A', "9", hall, out _));
+     }
+ 
+     [Theory]
+@@ -119,37 +111,35 @@
+     [InlineData("1900-02-29", "10:00", false)]
+     [InlineData("0000-01-01", "10:00", false)]
+     [InlineData("2026-13-01", "10:00", false)]
++    [InlineData("2026-04-31", "10:00", false)]
+     [InlineData("2026-12-01", "24:00", false)]
+     [InlineData("2026-12-01", "10:60", false)]
+-    [InlineData("2026-1-01", "10:00", false)]
++    [InlineData("2026-12-1", "10:00", false)]
+     [InlineData("2026/12/01", "10:00", false)]
+-    [InlineData("2026-12-01", "9:00", false)]
+-    public void TryParseDateTimeChecksShapeAndRange(string date, string time, bool expected)
++    [InlineData("2026-12-01", "10.00", false)]
++    public void TryParseDateTimeCases(string date, string time, bool ok)
+     {
+-        Assert.Equal(expected, ArgumentParsers.TryParseDateTime(date, time, out _));
++        Assert.Equal(ok, ArgumentParsers.TryParseDateTime(date, time, out _));
+     }
+ 
+     [Fact]
+-    public void EndsInRangeAllowsEndAtLastMinute()
++    public void EndsInRangeBoundary()
+     {
+-        Assert.True(ArgumentParsers.EndsInRange(new DateTime(9999, 12, 31, 23, 58, 0), 1));
+-        Assert.False(ArgumentParsers.EndsInRange(new DateTime(9999, 12, 31, 23, 59, 0), 1));
++        Assert.True(ArgumentParsers.EndsInRange(new DateTime(9999, 12, 31, 21, 31, 0), 148));
++        Assert.False(ArgumentParsers.EndsInRange(new DateTime(9999, 12, 31, 21, 32, 0), 148));
+     }
+ 
+     [Fact]
+-    public void AsciiEqualsIgnoreCaseFoldsOnlyAsciiLetters()
++    public void AsciiHelpers()
+     {
+         Assert.True(ArgumentParsers.AsciiEqualsIgnoreCase("EXIT", "exit"));
+         Assert.False(ArgumentParsers.AsciiEqualsIgnoreCase("exıt", "exit"));
+         Assert.False(ArgumentParsers.AsciiEqualsIgnoreCase("Kelvin", "kelvin"));
+-    }
+-
+-    [Fact]
+-    public void IsPrintableAsciiChecksLengthAndRange()
+-    {
+-        Assert.True(ArgumentParsers.IsPrintableAscii("~ A", 3));
+-        Assert.False(ArgumentParsers.IsPrintableAscii("", 3));
+-        Assert.False(ArgumentParsers.IsPrintableAscii("abcd", 3));
+-        Assert.False(ArgumentParsers.IsPrintableAscii("a\tb", 3));
++        Assert.Equal("a b", ArgumentParsers.TrimWhitespace(" \ta b\t "));
++        Assert.Equal(" a", ArgumentParsers.TrimWhitespace(" a"));
++        Assert.True(ArgumentParsers.IsPrintableAscii(" ~", 2));
++        Assert.False(ArgumentParsers.IsPrintableAscii("abc", 2));
++        Assert.False(ArgumentParsers.IsPrintableAscii(string.Empty, 2));
++        Assert.False(ArgumentParsers.IsPrintableAscii("a\t", 2));
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/BookingCommandTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/BookingCommandTests.cs
+--- tests/CinemaBooking.Tests/BookingCommandTests.cs	2026-11-29 11:56:30
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/BookingCommandTests.cs	2026-11-29 14:05:25
+@@ -2,244 +2,178 @@
+ 
+ public class BookingCommandTests
+ {
+-    private const string Hall35 = "hall 3 5";
+-    private const string Hall310 = "hall 3 10";
+-    private const string Movie = "add-movie Inception 148";
+-    private const string Showing = "add-showing M1 2026-12-01 19:00";
++    private const string Setup35 = "hall 3 5\nadd-movie Inception 148\nadd-showing M1 2026-12-01 19:00\n";
++    private const string Setup310 = "hall 3 10\nadd-movie Inception 148\nadd-showing M1 2026-12-01 19:00\n";
+ 
+-    [Fact]
+-    public void NumericSeatOrder()
++    /// <summary>Runs the setup, then returns only the output of the lines after it.</summary>
++    private static string After(string setup, string input)
+     {
+-        Assert.Equal(
+-            "Booking B1 confirmed: Bob, S1, seats A2, A10, B1.",
+-            LastLine(Hall310, Movie, Showing, "book S1 Bob b1 A10 a2"));
++        var setupLines = TestHarness.Run(setup).Stdout.Split('\n').Length - 1;
++        var lines = TestHarness.Run(setup + input).Stdout.Split('\n');
++        return string.Join("\n", lines.Skip(setupLines));
+     }
+ 
+     [Fact]
+-    public void BookSeveralSeats()
+-    {
+-        Assert.Equal(
+-            "Booking B1 confirmed: Alice Tan, S1, seats A1, A2.",
+-            LastLine(Hall35, Movie, Showing, "book S1 \"Alice Tan\" A2 a1"));
+-    }
++    public void NumericSeatOrder() =>
++        Assert.Equal("Booking B1 confirmed: Bob, S1, seats A2, A10, B1.\n", After(Setup310, "book S1 Bob b1 A10 a2\n"));
+ 
+     [Fact]
+-    public void SingleSeat()
+-    {
+-        Assert.Equal("Booking B1 confirmed: Bob, S1, seats C5.", LastLine(Hall35, Movie, Showing, "book S1 Bob C5"));
+-    }
++    public void BookSeveralSeats() =>
++        Assert.Equal("Booking B1 confirmed: Alice Tan, S1, seats A1, A2.\n", After(Setup35, "book S1 \"Alice Tan\" A2 a1\n"));
+ 
+     [Fact]
+-    public void NameIsTrimmed()
+-    {
+-        Assert.Equal(
+-            "Booking B1 confirmed: Jane Doe, S1, seats A1.",
+-            LastLine(Hall35, Movie, Showing, "book S1 \" Jane Doe\t\" A1"));
+-    }
++    public void SingleSeat() =>
++        Assert.Equal("Booking B1 confirmed: Bob, S1, seats C5.\n", After(Setup35, "book S1 Bob C5\n"));
+ 
+     [Fact]
+-    public void UnknownShowingCheckedFirst()
+-    {
+-        Assert.Equal("Error: Showing 'S9' not found.", LastLine("book S9 \"\" ZZ"));
+-    }
++    public void UnknownShowingCheckedFirst() =>
++        Assert.Equal("Error: Showing 'S9' not found.\n", After(string.Empty, "book S9 \"\" ZZ\n"));
+ 
+     [Fact]
+-    public void InvalidName()
+-    {
+-        Assert.Equal(
+-            "Error: Customer name must be 1 to 50 printable ASCII characters.",
+-            LastLine(Hall35, Movie, Showing, "book S1 \"  \" A1"));
+-        Assert.Equal(
+-            "Error: Customer name must be 1 to 50 printable ASCII characters.",
+-            LastLine(Hall35, Movie, Showing, $"book S1 {new string('n', 51)} A1"));
+-    }
++    public void InvalidName() =>
++        Assert.Equal("Error: Customer name must be 1 to 50 printable ASCII characters.\n", After(Setup35, "book S1 \"  \" A1\n"));
+ 
+     [Fact]
+-    public void FirstMalformedSeatReported()
++    public void NameLimits()
+     {
++        var max = new string('n', 50);
+         Assert.Equal(
+-            "Error: Invalid seat 'A01'. Use a row letter followed by a seat number, e.g. A1.",
+-            LastLine(Hall35, Movie, Showing, "book S1 Bob A1 A01 1A"));
++            TestHarness.Lines(
++                $"Booking B1 confirmed: {max}, S1, seats A1.",
++                "Error: Customer name must be 1 to 50 printable ASCII characters.",
++                "Error: Customer name must be 1 to 50 printable ASCII characters.",
++                "Booking B2 confirmed: x y, S1, seats A2."),
++            After(Setup35, $"book S1 {max} A1\nbook S1 {max}n A2\nbook S1 Jö A2\nbook S1 \"\tx y \" A2\n"));
+     }
+ 
+     [Fact]
+-    public void FormatCheckedBeforeRange()
+-    {
++    public void FirstMalformedSeatReported() =>
+         Assert.Equal(
+-            "Error: Invalid seat 'A0'. Use a row letter followed by a seat number, e.g. A1.",
+-            LastLine(Hall35, Movie, Showing, "book S1 Bob Z9 A0"));
+-    }
++            "Error: Invalid seat 'A01'. Use a row letter followed by a seat number, e.g. A1.\n",
++            After(Setup35, "book S1 Bob A1 A01 1A\n"));
+ 
+     [Fact]
+-    public void SeatOutsideTheHall()
+-    {
++    public void FormatCheckedBeforeRange() =>
+         Assert.Equal(
+-            "Error: Seat 'A6' does not exist in this hall (rows A-C, seats 1-5).",
+-            LastLine(Hall35, Movie, Showing, "book S1 Bob a6"));
+-    }
++            "Error: Invalid seat 'A0'. Use a row letter followed by a seat number, e.g. A1.\n",
++            After(Setup35, "book S1 Bob Z9 A0\n"));
+ 
+     [Fact]
+-    public void SeatOutsideAOneRowHall()
+-    {
++    public void SeatOutsideTheHall() =>
++        Assert.Equal("Error: Seat 'A6' does not exist in this hall (rows A-C, seats 1-5).\n", After(Setup35, "book S1 Bob a6\n"));
++
++    [Fact]
++    public void SeatOutsideAOneRowHall() =>
+         Assert.Equal(
+-            "Error: Seat 'B1' does not exist in this hall (row A, seat 1).",
+-            LastLine("hall 1 1", Movie, Showing, "book S1 Bob B1"));
+-    }
++            "Error: Seat 'B1' does not exist in this hall (row A, seat 1).\n",
++            After("hall 1 1\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\n", "book S1 Bob B1\n"));
+ 
+     [Fact]
+-    public void HugeSeatNumber()
+-    {
++    public void RangeCheckedInInputOrder() =>
+         Assert.Equal(
+-            "Error: Seat 'A99999999999999999999' does not exist in this hall (rows A-C, seats 1-5).",
+-            LastLine(Hall35, Movie, Showing, "book S1 Bob A99999999999999999999"));
+-    }
++            "Error: Seat 'D1' does not exist in this hall (rows A-C, seats 1-5).\n",
++            After(Setup35, "book S1 Bob A1 d1 A9 A1\n"));
+ 
+     [Fact]
+-    public void DuplicateSeatDetectedCaseInsensitively()
+-    {
++    public void HugeSeatNumber() =>
+         Assert.Equal(
+-            "Error: Seat 'B1' was requested more than once.",
+-            LastLine(Hall35, Movie, Showing, "book S1 Bob A1 B1 b1 a1"));
+-    }
++            "Error: Seat 'A99999999999999999999' does not exist in this hall (rows A-C, seats 1-5).\n",
++            After(Setup35, "book S1 Bob A99999999999999999999\n"));
+ 
+     [Fact]
+-    public void AllUnavailableSeatsReported()
+-    {
++    public void DuplicateSeatDetectedCaseInsensitively() =>
++        Assert.Equal("Error: Seat 'B1' was requested more than once.\n", After(Setup35, "book S1 Bob A1 B1 b1 a1\n"));
++
++    [Fact]
++    public void AllUnavailableSeatsReported() =>
+         Assert.Equal(
+-            "Error: Seat(s) already booked: A1, A2, A10.",
+-            LastLine(Hall310, Movie, Showing, "book S1 Ann A1 A2", "book S1 Cy A10", "book S1 Bob A10 B1 A2 A1"));
+-    }
++            "Error: Seat(s) already booked: A1, A2, A10.\n",
++            After(Setup310 + "book S1 X A1 A2\nbook S1 Y A10\n", "book S1 Bob A10 B1 A2 A1\n"));
+ 
+     [Fact]
+     public void PartialAvailabilityBooksNothing()
+     {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            Hall35,
+-            Movie,
+-            Showing,
+-            "book S1 Ann A2",
+-            "book S1 Bob A1 A2",
+-            "seats S1",
+-            "book S1 Cy A1"));
+-        Assert.Contains("\nError: Seat(s) already booked: A2.\n", stdout);
+-        Assert.Contains("\nA  .  X  .  .  .\n", stdout);
+-        Assert.EndsWith("\nBooking B2 confirmed: Cy, S1, seats A1.\n", stdout);
++        var output = After(Setup35 + "book S1 X A2\n", "book S1 Bob A1 A2\nseats S1\nbook S1 Carol A1\n");
++        var lines = output.Split('\n');
++        Assert.Equal("Error: Seat(s) already booked: A2.", lines[0]);
++        Assert.Equal("A  .  X  .  .  .", lines[4]);
++        Assert.Equal("Booking B2 confirmed: Carol, S1, seats A1.", lines[9]);
+     }
+ 
+     [Fact]
+-    public void GlobalNumbering()
+-    {
++    public void GlobalNumbering() =>
+         Assert.Equal(
+-            "Booking B2 confirmed: Bob, S2, seats A1.",
+-            LastLine(Hall35, Movie, Showing, "add-showing M1 2026-12-02 19:00", "book S1 Ann A1", "book S2 Bob A1"));
+-    }
++            "Booking B2 confirmed: Bob, S2, seats A1.\n",
++            After(Setup35 + "add-showing M1 2026-12-02 19:00\nbook S1 Alice A1\n", "book S2 Bob A1\n"));
+ 
+     [Fact]
+-    public void SameSeatInDifferentShowings()
+-    {
++    public void SameSeatInDifferentShowings() =>
+         Assert.Equal(
+-            "Booking B2 confirmed: Bob, S2, seats A1.",
+-            LastLine(Hall35, Movie, Showing, "add-showing M1 2026-12-02 19:00", "book S1 Ann A1", "book S2 Bob A1"));
+-    }
++            "Booking B2 confirmed: Bob, S2, seats A1.\n",
++            After(Setup35 + "add-showing M1 2026-12-02 19:00\nbook S1 Alice A1\n", "book S2 Bob A1\n"));
+ 
+     [Fact]
+-    public void CancelFreesSeats()
+-    {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            Hall35,
+-            Movie,
+-            Showing,
+-            "book S1 Ann A1 A2",
+-            "cancel b1",
+-            "seats S1"));
+-        Assert.Contains("\nBooking B1 cancelled. Seats released: A1, A2.\n", stdout);
+-        Assert.Contains("\nA  .  .  .  .  .\n", stdout);
+-        Assert.EndsWith("\nAvailable: 15 of 15\n", stdout);
+-    }
++    public void CancelFreesSeats() =>
++        Assert.Equal(
++            TestHarness.Lines(
++                "Booking B1 cancelled. Seats released: A1, A2.",
++                "No active bookings for S1.",
++                "Booking B2 confirmed: Bob, S1, seats A1, A2."),
++            After(Setup35 + "book S1 \"Alice Tan\" A2 A1\n", "cancel b1\nbookings S1\nbook S1 Bob A1 A2\n"));
+ 
+     [Fact]
+-    public void CancelTwice()
+-    {
++    public void IdentifiersAreNotReusedAfterCancellation() =>
+         Assert.Equal(
+-            "Error: Booking B1 is already cancelled.",
+-            LastLine(Hall35, Movie, Showing, "book S1 Ann A1", "cancel B1", "cancel B1"));
+-    }
++            "Booking B2 confirmed: Bob, S1, seats A1.\n",
++            After(Setup35 + "book S1 Alice A1\ncancel B1\n", "book S1 Bob A1\n"));
+ 
+     [Fact]
+-    public void CancelUnknownBooking()
+-    {
+-        Assert.Equal("Error: Booking 'b7' not found.", LastLine("cancel b7"));
+-    }
++    public void CancelTwice() =>
++        Assert.Equal(
++            "Error: Booking B1 is already cancelled.\n",
++            After(Setup35 + "book S1 Alice A1\ncancel B1\n", "cancel B1\n"));
+ 
+     [Fact]
+-    public void BookingIdsAreNotReused()
+-    {
++    public void UnknownBooking() =>
+         Assert.Equal(
+-            "Booking B2 confirmed: Bob, S1, seats A1.",
+-            LastLine(Hall35, Movie, Showing, "book S1 Ann A1", "cancel B1", "book S1 Bob A1"));
+-    }
++            TestHarness.Lines("Error: Booking 'B2' not found.", "Error: Booking 'b01' not found.", "Error: Usage: cancel <bookingId>"),
++            After(Setup35 + "book S1 Alice A1\n", "cancel B2\nbooking b01\ncancel\n"));
+ 
+     [Fact]
+-    public void ShowCancelledBooking()
+-    {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            Hall35,
+-            Movie,
+-            Showing,
+-            "book S1 \"Alice Tan\" A2 A1",
+-            "cancel B1",
+-            "booking B1"));
+-        Assert.EndsWith(
++    public void ShowCancelledBooking() =>
++        Assert.Equal(
+             TestHarness.Lines(
+                 "Booking B1",
+                 "Status: Cancelled",
+                 "Customer: Alice Tan",
+                 "Showing: S1, Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT",
+                 "Seats: A1, A2"),
+-            stdout);
+-    }
++            After(Setup35 + "book S1 \"Alice Tan\" A1 A2\ncancel B1\n", "booking B1\n"));
+ 
+     [Fact]
+-    public void ShowActiveBooking()
+-    {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(Hall35, Movie, Showing, "book S1 Bob C5", "booking b1"));
+-        Assert.EndsWith(
++    public void ShowActiveBooking() =>
++        Assert.Equal(
+             TestHarness.Lines(
+                 "Booking B1",
+                 "Status: Active",
+                 "Customer: Bob",
+                 "Showing: S1, Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT",
+                 "Seats: C5"),
+-            stdout);
+-    }
++            After(Setup35 + "book S1 Bob C5\n", "BOOKING b1\n"));
+ 
+     [Fact]
+-    public void ListActiveBookings()
+-    {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            Hall35,
+-            Movie,
+-            Showing,
+-            "book S1 \"Alice Tan\" A1 A2",
+-            "book S1 Carol B1",
+-            "book S1 Bob C5",
+-            "cancel B2",
+-            "bookings S1"));
+-        Assert.EndsWith(TestHarness.Lines("B1 | Alice Tan | A1, A2", "B3 | Bob | C5"), stdout);
+-    }
++    public void ListActiveBookings() =>
++        Assert.Equal(
++            TestHarness.Lines("B1 | Alice Tan | A1, A2", "B3 | Bob | C5"),
++            After(
++                Setup35 + "book S1 \"Alice Tan\" A2 A1\nbook S1 Carol B1\ncancel B2\nbook S1 Bob C5\n",
++                "bookings S1\n"));
+ 
+     [Fact]
+-    public void NoActiveBookings()
+-    {
+-        Assert.Equal("No active bookings for S1.", LastLine(Hall35, Movie, Showing, "bookings s1"));
+-    }
++    public void NoActiveBookings() =>
++        Assert.Equal("No active bookings for S1.\n", After(Setup35, "bookings s1\n"));
+ 
+-    // Returns the output of the last command and asserts it printed exactly one line (drift check F-02).
+-    private static string LastLine(params string[] commands)
+-    {
+-        var before = TestHarness.Run(TestHarness.Lines(commands[..^1])).Stdout.TrimEnd('\n').Split('\n');
+-        var lines = TestHarness.Run(TestHarness.Lines(commands)).Stdout.TrimEnd('\n').Split('\n');
+-        Assert.Equal(before.Length + 1, lines.Length);
+-        return lines[^1];
+-    }
++    [Fact]
++    public void BookingsUnknownShowing() =>
++        Assert.Equal("Error: Showing 'S2' not found.\n", After(Setup35, "bookings S2\n"));
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/CinemaServiceConcurrencyTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/CinemaServiceConcurrencyTests.cs
+--- tests/CinemaBooking.Tests/CinemaServiceConcurrencyTests.cs	2026-11-29 10:14:10
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/CinemaServiceConcurrencyTests.cs	2026-11-29 14:03:06
+@@ -5,31 +5,90 @@
+ namespace CinemaBooking.Tests;
+ 
+ /// <summary>
+-/// booking/No Double Booking under real contention. Every trial uses dedicated threads released together by a barrier.
+-/// Workers record outcomes only; all assertions run on the test thread after joining.
++/// booking/No Double Booking. Dedicated threads released together by a barrier, 100 independent trials each, all
++/// assertions on the test thread after joining.
+ /// </summary>
+ public class CinemaServiceConcurrencyTests
+ {
+     private const int Trials = 100;
+     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+-    private static readonly DateTime Start = new(2026, 12, 1, 19, 0, 0);
+     private static readonly SeatId A1 = new('A', 1);
+ 
++    private sealed record Outcome(int Thread, object? Value, Exception? Error);
++
++    private static List<Outcome> RunConcurrently(int threadCount, Func<int, object?> work)
++    {
++        var outcomes = new ConcurrentBag<Outcome>();
++        var barrierResults = new ConcurrentBag<bool>();
++        using var barrier = new Barrier(threadCount);
++        var threads = new Thread[threadCount];
++        for (var i = 0; i < threadCount; i++)
++        {
++            var index = i;
++            threads[i] = new Thread(() =>
++            {
++                try
++                {
++                    barrierResults.Add(barrier.SignalAndWait(Timeout));
++                    outcomes.Add(new Outcome(index, work(index), null));
++                }
++                catch (Exception ex)
++                {
++                    outcomes.Add(new Outcome(index, null, ex));
++                }
++            });
++        }
++
++        foreach (var thread in threads)
++        {
++            thread.Start();
++        }
++
++        foreach (var thread in threads)
++        {
++            Assert.True(thread.Join(Timeout));
++        }
++
++        Assert.Equal(threadCount, barrierResults.Count);
++        Assert.All(barrierResults, Assert.True);
++        Assert.Equal(threadCount, outcomes.Count);
++        return [.. outcomes.OrderBy(o => o.Thread)];
++    }
++
++    private static (CinemaService Service, Showing Showing) NewShowing(int rows, int seatsPerRow)
++    {
++        var service = new CinemaService();
++        service.ConfigureHall(rows, seatsPerRow);
++        var movie = service.AddMovie("Up", 96);
++        return (service, service.AddShowing(movie.Id, new DateTime(2026, 12, 1, 10, 0, 0)));
++    }
++
++    private static void AssertTakenEqualsActive(CinemaService service, Showing showing)
++    {
++        var active = service.GetActiveBookings(showing.Id);
++        var union = active.SelectMany(b => b.Seats).ToList();
++        Assert.Equal(union.Count, union.Distinct().Count());
++        Assert.Equal(union.Order(), service.GetTakenSeats(showing.Id).Order());
++    }
++
+     [Fact]
+     public void ConcurrentRequestsForOneSeat()
+     {
+         for (var trial = 0; trial < Trials; trial++)
+         {
+-            var (service, showing) = CreateShowing(1, 1);
+-            var outcomes = RunConcurrently(
+-                50,
+-                i => service.Book(showing.Id, $"Customer{i}", [A1]));
++            var (service, showing) = NewShowing(1, 1);
++            var outcomes = RunConcurrently(50, i => service.Book(showing.Id, $"Customer{i}", [A1]));
+ 
+-            Assert.Single(outcomes, o => o.Booking is not null);
+-            var failures = outcomes.Where(o => o.Booking is null).ToList();
++            Assert.Single(outcomes, o => o.Error is null);
++            var failures = outcomes.Where(o => o.Error is not null).ToList();
+             Assert.Equal(49, failures.Count);
+-            Assert.All(failures, f => AssertSeatsTaken(f.Error, [A1]));
+-            Assert.Equal(new HashSet<SeatId> { A1 }, service.GetTakenSeats(showing.Id));
++            Assert.All(failures, f =>
++            {
++                var ex = Assert.IsType<CinemaException>(f.Error);
++                Assert.Equal(Messages.SeatsTaken([A1]), ex.Message);
++            });
++            Assert.Equal([A1], service.GetTakenSeats(showing.Id));
++            AssertTakenEqualsActive(service, showing);
+         }
+     }
+ 
+@@ -46,23 +105,22 @@
+ 
+         for (var trial = 0; trial < Trials; trial++)
+         {
+-            var (service, showing) = CreateShowing(3, 3);
+-            var outcomes = RunConcurrently(
+-                60,
+-                i => service.Book(showing.Id, $"Customer{i}", sets[i % 4]));
++            var (service, showing) = NewShowing(3, 3);
++            var outcomes = RunConcurrently(60, i => service.Book(showing.Id, $"Customer{i}", sets[i % 4]));
+ 
+-            var successes = outcomes.Where(o => o.Booking is not null).ToList();
++            var successes = outcomes.Where(o => o.Error is null).ToList();
+             Assert.Equal(2, successes.Count);
+-            Assert.Single(successes, s => s.Index % 4 < 3);
+-            Assert.Single(successes, s => s.Index % 4 == 3);
+-            Assert.All(outcomes.Where(o => o.Booking is null), f => Assert.IsType<CinemaException>(f.Error));
+-
++            Assert.Single(successes, s => s.Thread % 4 == 3);
++            Assert.Single(successes, s => s.Thread % 4 != 3);
+             foreach (var success in successes)
+             {
+-                Assert.Equal(sets[success.Index % 4].Order(), success.Booking!.Seats);
++                var booking = Assert.IsType<Booking>(success.Value);
++                Assert.Equal(sets[success.Thread % 4].Order(), booking.Seats);
+             }
+ 
+-            AssertTakenEqualsActiveBookings(service, showing);
++            Assert.All(outcomes.Where(o => o.Error is not null), f => Assert.IsType<CinemaException>(f.Error));
++            Assert.Equal(2, service.GetActiveBookings(showing.Id).Count);
++            AssertTakenEqualsActive(service, showing);
+         }
+     }
+ 
+@@ -71,124 +129,70 @@
+     {
+         for (var trial = 0; trial < Trials; trial++)
+         {
+-            var (service, showing) = CreateShowing(1, 1);
++            var (service, showing) = NewShowing(1, 1);
+             var initial = service.Book(showing.Id, "Initial", [A1]);
+-            var outcomes = RunConcurrently(
+-                21,
+-                i => i == 0 ? service.Cancel(initial.Id) : service.Book(showing.Id, $"Customer{i}", [A1]));
++            var outcomes = RunConcurrently(21, i => i == 0
++                ? service.Cancel(initial.Id)
++                : service.Book(showing.Id, $"Customer{i}", [A1]));
+ 
+-            var cancel = Assert.Single(outcomes, o => o.Index == 0);
+-            Assert.NotNull(cancel.Booking);
+-            Assert.Equal(BookingStatus.Cancelled, cancel.Booking.Status);
++            var cancel = outcomes.Single(o => o.Thread == 0);
++            Assert.Null(cancel.Error);
++            Assert.Equal(BookingStatus.Cancelled, Assert.IsType<Booking>(cancel.Value).Status);
+ 
+-            var requests = outcomes.Where(o => o.Index != 0).ToList();
+-            Assert.True(requests.Count(r => r.Booking is not null) <= 1);
+-            Assert.All(requests.Where(r => r.Booking is null), f => AssertSeatsTaken(f.Error, [A1]));
+-            AssertTakenEqualsActiveBookings(service, showing);
++            var bookings = outcomes.Where(o => o.Thread != 0).ToList();
++            Assert.True(bookings.Count(o => o.Error is null) <= 1);
++            Assert.All(bookings.Where(o => o.Error is not null), f =>
++            {
++                var ex = Assert.IsType<CinemaException>(f.Error);
++                Assert.Equal(Messages.SeatsTaken([A1]), ex.Message);
++            });
++            AssertTakenEqualsActive(service, showing);
+         }
+     }
+ 
+     [Fact]
+     public void ConcurrentCancellationIsExactlyOnce()
+     {
+-        // Review r1 F-02: duplicate cancellations of each booking race each other, other cancellations, bookings
+-        // of free seats and readers. Removing the lock from Cancel or Book must make this fail.
+-        const int pairs = 25;
++        static SeatId SeatFor(int k) => new((char)('A' + (k / 10)), (k % 10) + 1);
++
+         for (var trial = 0; trial < Trials; trial++)
+         {
+-            var (service, showing) = CreateShowing(5, 10);
+-            var bookings = Enumerable.Range(0, pairs).Select(k => service.Book(showing.Id, $"Holder{k}", [Seat(k)])).ToList();
+-            var outcomes = RunConcurrently(
+-                pairs * 4,
+-                i => i switch
+-                {
+-                    < pairs * 2 => service.Cancel(bookings[i % pairs].Id),
+-                    < pairs * 3 => service.Book(showing.Id, $"Customer{i}", [Seat(i - pairs)]),
+-                    _ => ReadAll(service, showing, bookings[i % pairs].Id),
+-                });
++            var (service, showing) = NewShowing(5, 10);
++            var initial = Enumerable.Range(0, 25)
++                .Select(k => service.Book(showing.Id, $"Initial{k}", [SeatFor(k)]))
++                .ToArray();
+ 
+-            for (var k = 0; k < pairs; k++)
++            var outcomes = RunConcurrently(100, i =>
+             {
+-                var cancels = outcomes.Where(o => o.Index < pairs * 2 && o.Index % pairs == k).ToList();
+-                Assert.Single(cancels, o => o.Booking is not null);
+-                var failed = Assert.Single(cancels, o => o.Booking is null);
+-                var e = Assert.IsType<CinemaException>(failed.Error);
+-                Assert.Equal(Messages.AlreadyCancelled(service.FindBooking(bookings[k].Id)!), e.Message);
+-                Assert.Equal(BookingStatus.Cancelled, service.FindBooking(bookings[k].Id)!.Status);
+-            }
+-
+-            Assert.All(outcomes.Where(o => o.Index >= pairs * 2), o => Assert.Null(o.Error));
+-            Assert.Equal(pairs, service.GetActiveBookings(showing.Id).Count);
+-            AssertTakenEqualsActiveBookings(service, showing);
+-        }
+-    }
+-
+-    private static SeatId Seat(int k) => new((char)('A' + (k / 10)), (k % 10) + 1);
+-
+-    private static Booking ReadAll(CinemaService service, Showing showing, int bookingId)
+-    {
+-        _ = service.GetTakenSeats(showing.Id).Count;
+-        _ = service.GetActiveBookings(showing.Id).Count;
+-        return service.FindBooking(bookingId)!;
+-    }
+-
+-    private static List<Outcome> RunConcurrently(int threadCount, Func<int, Booking> work)
+-    {
+-        var outcomes = new ConcurrentBag<Outcome>();
+-        var signalled = new ConcurrentBag<bool>();
+-        using var barrier = new Barrier(threadCount);
+-        var threads = new Thread[threadCount];
+-        for (var i = 0; i < threadCount; i++)
+-        {
+-            var index = i;
+-            threads[i] = new Thread(() =>
+-            {
+-                try
++                if (i < 50)
+                 {
+-                    signalled.Add(barrier.SignalAndWait(Timeout));
+-                    outcomes.Add(new Outcome(index, work(index), null));
++                    return service.Cancel(initial[i % 25].Id);
+                 }
+-                catch (Exception e)
++
++                if (i < 75)
+                 {
+-                    outcomes.Add(new Outcome(index, null, e));
++                    return service.Book(showing.Id, $"Customer{i}", [SeatFor(i - 50 + 25)]);
+                 }
++
++                var taken = service.GetTakenSeats(showing.Id);
++                var active = service.GetActiveBookings(showing.Id);
++                var found = service.FindBooking(initial[i % 25].Id);
++                return (taken, active, found);
+             });
+-        }
+ 
+-        foreach (var thread in threads)
+-        {
+-            thread.Start();
+-        }
++            for (var b = 0; b < 25; b++)
++            {
++                var cancels = outcomes.Where(o => o.Thread < 50 && o.Thread % 25 == b).ToList();
++                Assert.Equal(2, cancels.Count);
++                Assert.Single(cancels, c => c.Error is null);
++                var failure = Assert.Single(cancels, c => c.Error is not null);
++                var ex = Assert.IsType<CinemaException>(failure.Error);
++                Assert.Equal($"Booking {initial[b].Code} is already cancelled.", ex.Message);
++            }
+ 
+-        var joined = threads.Select(t => t.Join(Timeout)).ToList();
+-        Assert.All(joined, Assert.True);
+-        Assert.Equal(threadCount, signalled.Count);
+-        Assert.All(signalled, Assert.True);
+-        Assert.Equal(threadCount, outcomes.Count);
+-        return [.. outcomes];
++            Assert.All(outcomes.Where(o => o.Thread >= 50), o => Assert.Null(o.Error));
++            Assert.Equal(25, service.GetActiveBookings(showing.Id).Count);
++            AssertTakenEqualsActive(service, showing);
++        }
+     }
+-
+-    private static void AssertSeatsTaken(Exception? error, IEnumerable<SeatId> seats)
+-    {
+-        var e = Assert.IsType<CinemaException>(error);
+-        Assert.Equal(Messages.SeatsTaken(seats), e.Message);
+-    }
+-
+-    private static void AssertTakenEqualsActiveBookings(CinemaService service, Showing showing)
+-    {
+-        var active = service.GetActiveBookings(showing.Id);
+-        var allSeats = active.SelectMany(b => b.Seats).ToList();
+-        Assert.Equal(allSeats.Count, allSeats.Distinct().Count());
+-        Assert.Equal(new HashSet<SeatId>(allSeats), service.GetTakenSeats(showing.Id));
+-    }
+-
+-    private static (CinemaService Service, Showing Showing) CreateShowing(int rows, int seatsPerRow)
+-    {
+-        var service = new CinemaService();
+-        service.ConfigureHall(rows, seatsPerRow);
+-        var movie = service.AddMovie("Inception", 148);
+-        return (service, service.AddShowing(movie.Id, Start));
+-    }
+-
+-    private sealed record Outcome(int Index, Booking? Booking, Exception? Error);
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/CinemaServiceTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/CinemaServiceTests.cs
+--- tests/CinemaBooking.Tests/CinemaServiceTests.cs	2026-11-28 23:26:28
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/CinemaServiceTests.cs	2026-11-29 14:02:45
+@@ -7,24 +7,33 @@
+ {
+     private static readonly DateTime Evening = new(2026, 12, 1, 19, 0, 0);
+ 
++    private static (CinemaService Service, Showing Showing) WithShowing(int rows = 3, int seatsPerRow = 5)
++    {
++        var service = new CinemaService();
++        service.ConfigureHall(rows, seatsPerRow);
++        var movie = service.AddMovie("Inception", 148);
++        return (service, service.AddShowing(movie.Id, Evening));
++    }
++
+     [Fact]
+     public void ConfigureHallReplacesDimensions()
+     {
+         var service = new CinemaService();
++        Assert.Null(service.GetHall());
+         service.ConfigureHall(3, 5);
+-        service.ConfigureHall(10, 20);
++        var hall = service.ConfigureHall(10, 20);
++        Assert.Equal(new Hall(10, 20), hall);
+         Assert.Equal(new Hall(10, 20), service.GetHall());
++        Assert.Equal(200, hall.Capacity);
++        Assert.Equal('J', hall.LastRow);
+     }
+ 
+     [Fact]
+     public void ConfigureHallAfterShowingThrows()
+     {
+-        var service = new CinemaService();
+-        service.ConfigureHall(3, 5);
+-        var movie = service.AddMovie("Up", 96);
+-        service.AddShowing(movie.Id, Evening);
+-        var e = Assert.Throws<CinemaException>(() => service.ConfigureHall(4, 4));
+-        Assert.Equal(Messages.HallLocked(), e.Message);
++        var (service, _) = WithShowing();
++        var ex = Assert.Throws<CinemaException>(() => service.ConfigureHall(4, 4));
++        Assert.Equal(Messages.HallLocked(), ex.Message);
+         Assert.Equal(new Hall(3, 5), service.GetHall());
+     }
+ 
+@@ -33,8 +42,10 @@
+     {
+         var service = new CinemaService();
+         var first = service.AddMovie("Up", 96);
++        Assert.Throws<CinemaException>(() => service.AddMovie("Up", 96));
+         var second = service.AddMovie("Heat", 170);
+-        Assert.Equal("M1", first.Code);
++        Assert.Equal(1, first.Id);
++        Assert.Equal(2, second.Id);
+         Assert.Equal("M2", second.Code);
+         Assert.Equal([first, second], service.GetMovies());
+     }
+@@ -43,11 +54,14 @@
+     public void AddMovieDuplicateTitleIgnoringAsciiCaseThrows()
+     {
+         var service = new CinemaService();
+-        var dune = service.AddMovie("Dune", 155);
+-        var e = Assert.Throws<CinemaException>(() => service.AddMovie("dUNE", 166));
+-        Assert.Equal(Messages.DuplicateTitle(dune), e.Message);
+-        Assert.Single(service.GetMovies());
+-        Assert.Equal("M2", service.AddMovie("Heat", 170).Code);
++        service.AddMovie("Dune", 155);
++        var ex = Assert.Throws<CinemaException>(() => service.AddMovie("dUNE", 166));
++        Assert.Equal("A movie titled 'Dune' already exists (M1).", ex.Message);
++
++        // Only ASCII letters fold: U+212A KELVIN SIGN is not 'K'.
++        service.AddMovie("Kin", 90);
++        var kelvin = service.AddMovie("Kin", 90);
++        Assert.Equal(3, kelvin.Id);
+     }
+ 
+     [Fact]
+@@ -55,8 +69,8 @@
+     {
+         var service = new CinemaService();
+         var movie = service.AddMovie("Up", 96);
+-        var e = Assert.Throws<CinemaException>(() => service.AddShowing(movie.Id, Evening));
+-        Assert.Equal(Messages.NoHall(), e.Message);
++        var ex = Assert.Throws<CinemaException>(() => service.AddShowing(movie.Id, Evening));
++        Assert.Equal(Messages.NoHall(), ex.Message);
+         Assert.Empty(service.GetShowings());
+     }
+ 
+@@ -65,119 +79,117 @@
+     {
+         var service = new CinemaService();
+         service.ConfigureHall(3, 5);
+-        var up = service.AddMovie("Up", 96);
+-        var later = service.AddShowing(up.Id, Evening);
+-        var earlier = service.AddShowing(up.Id, Evening.AddMinutes(-100));
++        var shortMovie = service.AddMovie("Short", 60);
+         var longMovie = service.AddMovie("Long", 600);
+-        var e = Assert.Throws<CinemaException>(() => service.AddShowing(longMovie.Id, Evening.AddHours(-3)));
+-        Assert.Equal(Messages.Overlap(earlier), e.Message);
+-        Assert.Equal([earlier, later], service.GetShowings());
++        var later = service.AddShowing(shortMovie.Id, new DateTime(2026, 12, 1, 12, 0, 0));
++        var earlier = service.AddShowing(shortMovie.Id, new DateTime(2026, 12, 1, 10, 0, 0));
++        var ex = Assert.Throws<CinemaException>(() => service.AddShowing(longMovie.Id, new DateTime(2026, 12, 1, 9, 0, 0)));
++        Assert.Equal(Messages.Overlap(earlier), ex.Message);
++        Assert.Equal("S2", earlier.Code);
++        Assert.Equal("S1", later.Code);
++
++        var next = service.AddShowing(shortMovie.Id, new DateTime(2026, 12, 2, 0, 0, 0));
++        Assert.Equal(3, next.Id);
+     }
+ 
+     [Fact]
+     public void AddShowingBackToBackSucceeds()
+     {
+-        var service = new CinemaService();
+-        service.ConfigureHall(3, 5);
+-        var up = service.AddMovie("Up", 96);
+-        var first = service.AddShowing(up.Id, Evening);
+-        var second = service.AddShowing(up.Id, first.End);
+-        Assert.Equal("S2", second.Code);
++        var (service, first) = WithShowing();
++        var movie = service.AddMovie("Up", 96);
++        var second = service.AddShowing(movie.Id, first.End);
+         Assert.Equal(first.End, second.Start);
++        Assert.Equal(2, second.Id);
+     }
+ 
+     [Fact]
+     public void GetShowingsSortedByStartThenId()
+     {
+         var service = new CinemaService();
+-        service.ConfigureHall(3, 5);
+-        var up = service.AddMovie("Up", 96);
+-        var c = service.AddShowing(up.Id, Evening.AddDays(2));
+-        var a = service.AddShowing(up.Id, Evening);
+-        var b = service.AddShowing(up.Id, Evening.AddDays(1));
+-        Assert.Equal([a, b, c], service.GetShowings());
++        service.ConfigureHall(1, 1);
++        var movie = service.AddMovie("Up", 60);
++        var s1 = service.AddShowing(movie.Id, new DateTime(2026, 12, 3, 10, 0, 0));
++        var s2 = service.AddShowing(movie.Id, new DateTime(2026, 12, 1, 10, 0, 0));
++        var s3 = service.AddShowing(movie.Id, new DateTime(2026, 12, 2, 10, 0, 0));
++        Assert.Equal([s2, s3, s1], service.GetShowings());
++        Assert.Equal(s1, service.FindShowing(1));
++        Assert.Null(service.FindShowing(4));
+     }
+ 
+     [Fact]
+     public void BookStoresSeatsInSeatOrder()
+     {
+-        var (service, showing) = CreateShowing(3, 10);
++        var (service, showing) = WithShowing(3, 10);
+         var booking = service.Book(showing.Id, "Bob", [new('B', 1), new('A', 10), new('A', 2)]);
+         Assert.Equal([new SeatId('A', 2), new SeatId('A', 10), new SeatId('B', 1)], booking.Seats);
+-        Assert.Equal("B1", booking.Code);
+         Assert.Equal(BookingStatus.Active, booking.Status);
++        Assert.Equal("B1", booking.Code);
+     }
+ 
+     [Fact]
+     public void BookUnavailableSeatsThrowsWithAllTakenSeats()
+     {
+-        var (service, showing) = CreateShowing(3, 10);
+-        service.Book(showing.Id, "Ann", [new('A', 1), new('A', 10)]);
+-        service.Book(showing.Id, "Cy", [new('A', 2)]);
+-        var e = Assert.Throws<CinemaException>(
+-            () => service.Book(showing.Id, "Bob", [new('A', 10), new('B', 1), new('A', 2), new('A', 1)]));
+-        Assert.Equal(Messages.SeatsTaken([new('A', 1), new('A', 2), new('A', 10)]), e.Message);
++        var (service, showing) = WithShowing(3, 10);
++        service.Book(showing.Id, "A", [new('A', 1), new('A', 2)]);
++        service.Book(showing.Id, "B", [new('A', 10)]);
++        var ex = Assert.Throws<CinemaException>(() =>
++            service.Book(showing.Id, "Bob", [new('A', 10), new('B', 1), new('A', 2), new('A', 1)]));
++        Assert.Equal("Seat(s) already booked: A1, A2, A10.", ex.Message);
+     }
+ 
+     [Fact]
+     public void BookIsAllOrNothing()
+     {
+-        var (service, showing) = CreateShowing(3, 5);
+-        service.Book(showing.Id, "Ann", [new('A', 2)]);
++        var (service, showing) = WithShowing();
++        service.Book(showing.Id, "A", [new('A', 2)]);
+         Assert.Throws<CinemaException>(() => service.Book(showing.Id, "Bob", [new('A', 1), new('A', 2)]));
+-        Assert.Equal(new HashSet<SeatId> { new('A', 2) }, service.GetTakenSeats(showing.Id));
+-        Assert.Equal("B2", service.Book(showing.Id, "Cy", [new('A', 1)]).Code);
++        Assert.Equal([new SeatId('A', 2)], service.GetTakenSeats(showing.Id).Order());
++        var next = service.Book(showing.Id, "Carol", [new('A', 1)]);
++        Assert.Equal(2, next.Id);
+     }
+ 
+     [Fact]
+     public void CancelFreesSeats()
+     {
+-        var (service, showing) = CreateShowing(3, 5);
+-        var booking = service.Book(showing.Id, "Ann", [new('A', 1), new('A', 2)]);
++        var (service, showing) = WithShowing();
++        var booking = service.Book(showing.Id, "Alice", [new('A', 1), new('A', 2)]);
+         var cancelled = service.Cancel(booking.Id);
+         Assert.Equal(BookingStatus.Cancelled, cancelled.Status);
+         Assert.Equal(booking.Seats, cancelled.Seats);
+         Assert.Empty(service.GetTakenSeats(showing.Id));
+-        Assert.Equal(cancelled, service.FindBooking(booking.Id));
++        Assert.Equal(BookingStatus.Cancelled, service.FindBooking(booking.Id)!.Status);
++        service.Book(showing.Id, "Bob", [new('A', 1)]);
+     }
+ 
+     [Fact]
+     public void CancelTwiceThrows()
+     {
+-        var (service, showing) = CreateShowing(3, 5);
+-        var booking = service.Book(showing.Id, "Ann", [new('A', 1)]);
+-        var cancelled = service.Cancel(booking.Id);
+-        var e = Assert.Throws<CinemaException>(() => service.Cancel(booking.Id));
+-        Assert.Equal(Messages.AlreadyCancelled(cancelled), e.Message);
++        var (service, showing) = WithShowing();
++        var booking = service.Book(showing.Id, "Alice", [new('A', 1)]);
++        service.Cancel(booking.Id);
++        var ex = Assert.Throws<CinemaException>(() => service.Cancel(booking.Id));
++        Assert.Equal("Booking B1 is already cancelled.", ex.Message);
+     }
+ 
+     [Fact]
+     public void GetActiveBookingsExcludesCancelled()
+     {
+-        var (service, showing) = CreateShowing(3, 5);
+-        var first = service.Book(showing.Id, "Ann", [new('A', 1)]);
+-        var second = service.Book(showing.Id, "Bob", [new('A', 2)]);
+-        var third = service.Book(showing.Id, "Cy", [new('A', 3)]);
+-        service.Cancel(second.Id);
+-        Assert.Equal([first, third], service.GetActiveBookings(showing.Id));
++        var (service, showing) = WithShowing();
++        var b1 = service.Book(showing.Id, "Alice", [new('A', 1)]);
++        var b2 = service.Book(showing.Id, "Bob", [new('A', 2)]);
++        var b3 = service.Book(showing.Id, "Carol", [new('A', 3)]);
++        service.Cancel(b2.Id);
++        Assert.Equal([b1, b3], service.GetActiveBookings(showing.Id));
+     }
+ 
+     [Fact]
+     public void CountAvailableReflectsActiveBookings()
+     {
+-        var (service, showing) = CreateShowing(3, 5);
++        var (service, showing) = WithShowing();
+         Assert.Equal(15, service.CountAvailable(showing.Id));
+-        var booking = service.Book(showing.Id, "Ann", [new('A', 1), new('B', 2)]);
++        var booking = service.Book(showing.Id, "Alice", [new('A', 1), new('A', 2)]);
+         Assert.Equal(13, service.CountAvailable(showing.Id));
+         service.Cancel(booking.Id);
+         Assert.Equal(15, service.CountAvailable(showing.Id));
+-    }
+-
+-    private static (CinemaService Service, Showing Showing) CreateShowing(int rows, int seatsPerRow)
+-    {
+-        var service = new CinemaService();
+-        service.ConfigureHall(rows, seatsPerRow);
+-        var movie = service.AddMovie("Inception", 148);
+-        return (service, service.AddShowing(movie.Id, Evening));
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/ConformanceTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/ConformanceTests.cs
+--- tests/CinemaBooking.Tests/ConformanceTests.cs	2026-11-28 23:25:49
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/ConformanceTests.cs	2026-11-29 14:06:41
+@@ -1,8 +1,8 @@
+-using System.Text;
+ using CinemaBooking.Cli;
+ 
+ namespace CinemaBooking.Tests;
+ 
++/// <summary>Runs every conformance case in-process, mirroring <c>conformance/run.sh</c>.</summary>
+ public class ConformanceTests
+ {
+     public static TheoryData<string> Cases()
+@@ -16,46 +16,39 @@
+         return data;
+     }
+ 
++    internal static string CasesDirectory()
++    {
++        var directory = new DirectoryInfo(AppContext.BaseDirectory);
++        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "CinemaBooking.sln")))
++        {
++            directory = directory.Parent;
++        }
++
++        Assert.NotNull(directory);
++        return Path.Combine(directory.FullName, "conformance", "cases");
++    }
++
+     [Theory]
+     [MemberData(nameof(Cases))]
+-    public void CasePasses(string caseName)
++    public void CasePasses(string name)
+     {
+-        var caseDirectory = Path.Combine(CasesDirectory(), caseName);
+-        var argsPath = Path.Combine(caseDirectory, "args.txt");
+-        var args = File.Exists(argsPath) ? File.ReadAllLines(argsPath) : [];
+-
++        var caseDirectory = Path.Combine(CasesDirectory(), name);
++        var argsFile = Path.Combine(caseDirectory, "args.txt");
++        var args = File.Exists(argsFile) ? File.ReadAllLines(argsFile) : [];
+         using var stdin = new MemoryStream(File.ReadAllBytes(Path.Combine(caseDirectory, "input.txt")));
+         using var stdout = new MemoryStream();
++
+         var exitCode = App.Run(
+             args,
+             stdin,
+             stdout,
+-            false,
++            stdinIsTerminal: false,
+             path => Program.OpenForReading(path.Length == 0 ? path : Path.Combine(caseDirectory, path)));
+ 
+-        var expectedStdout = File.ReadAllBytes(Path.Combine(caseDirectory, "expected-stdout.txt"));
+-        var expectedExitCode = int.Parse(
++        Assert.Equal(File.ReadAllBytes(Path.Combine(caseDirectory, "expected-stdout.txt")), stdout.ToArray());
++        var expectedCode = int.Parse(
+             File.ReadAllText(Path.Combine(caseDirectory, "expected-exit-code.txt")).Trim(),
+             System.Globalization.CultureInfo.InvariantCulture);
+-        Assert.Equal(Encoding.UTF8.GetString(expectedStdout), Encoding.UTF8.GetString(stdout.ToArray()));
+-        Assert.Equal(expectedStdout, stdout.ToArray());
+-        Assert.Equal(expectedExitCode, exitCode);
+-    }
+-
+-    /// <summary>The <c>conformance/cases</c> folder, found by walking up to the folder holding the solution file.</summary>
+-    internal static string CasesDirectory()
+-    {
+-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "CinemaBooking.sln")))
+-        {
+-            directory = directory.Parent;
+-        }
+-
+-        if (directory is null)
+-        {
+-            throw new InvalidOperationException("CinemaBooking.sln not found above the test output folder.");
+-        }
+-
+-        return Path.Combine(directory.FullName, "conformance", "cases");
++        Assert.Equal(expectedCode, exitCode);
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/HallCommandTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/HallCommandTests.cs
+--- tests/CinemaBooking.Tests/HallCommandTests.cs	2026-11-29 11:56:30
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/HallCommandTests.cs	2026-11-29 14:04:42
+@@ -2,83 +2,58 @@
+ 
+ public class HallCommandTests
+ {
+-    [Fact]
+-    public void ConfigureHall()
++    private static void AssertOutput(string input, params string[] expected)
+     {
+-        Assert.Equal("Hall configured: 3 rows x 5 seats (15 seats).", LastLine("hall 3 5"));
++        var (stdout, _) = TestHarness.Run(input);
++        Assert.Equal(TestHarness.Lines([TestHarness.Banner, .. expected]), stdout);
+     }
+ 
+     [Fact]
+-    public void SingularNouns()
+-    {
+-        Assert.Equal("Hall configured: 1 row x 1 seat (1 seat).", LastLine("hall 1 1"));
+-    }
++    public void ConfigureHall() => AssertOutput("hall 3 5\n", "Hall configured: 3 rows x 5 seats (15 seats).");
+ 
+     [Fact]
+-    public void MixedNouns()
+-    {
+-        Assert.Equal("Hall configured: 1 row x 30 seats (30 seats).", LastLine("hall 1 30"));
+-        Assert.Equal("Hall configured: 26 rows x 1 seat (26 seats).", LastLine("hall 26 1"));
+-    }
++    public void SingularNouns() => AssertOutput("hall 1 1\n", "Hall configured: 1 row x 1 seat (1 seat).");
+ 
+     [Fact]
+-    public void RowsOutOfRange()
+-    {
+-        Assert.Equal("Error: Rows must be a whole number from 1 to 26.", LastLine("hall 27 5"));
+-    }
++    public void MixedNouns() => AssertOutput(
++        "hall 1 30\nhall 26 1\n",
++        "Hall configured: 1 row x 30 seats (30 seats).",
++        "Hall configured: 26 rows x 1 seat (26 seats).");
+ 
+     [Fact]
+-    public void RowsCheckedBeforeSeats()
+-    {
+-        Assert.Equal("Error: Rows must be a whole number from 1 to 26.", LastLine("hall x y"));
+-    }
++    public void RowsOutOfRange() => AssertOutput(
++        "hall 27 5\nhall 0 5\n",
++        "Error: Rows must be a whole number from 1 to 26.",
++        "Error: Rows must be a whole number from 1 to 26.");
+ 
+     [Fact]
+-    public void SeatsPerRowOutOfRange()
+-    {
+-        Assert.Equal("Error: Seats per row must be a whole number from 1 to 30.", LastLine("hall 5 0"));
+-    }
++    public void RowsCheckedBeforeSeats() => AssertOutput("hall x y\n", "Error: Rows must be a whole number from 1 to 26.");
+ 
+     [Fact]
+-    public void ReconfigureBeforeShowings()
+-    {
+-        Assert.Equal("Hall configured: 10 rows x 20 seats (200 seats).", LastLine("hall 3 5", "hall 10 20"));
+-    }
++    public void SeatsPerRowOutOfRange() => AssertOutput(
++        "hall 5 0\nhall 5 31\n",
++        "Error: Seats per row must be a whole number from 1 to 30.",
++        "Error: Seats per row must be a whole number from 1 to 30.");
+ 
+     [Fact]
+-    public void HallLocked()
+-    {
+-        var (stdout, exitCode) = TestHarness.Run(TestHarness.Lines(
+-            "hall 3 5",
+-            "add-movie Up 96",
+-            "add-showing M1 2026-12-01 10:00",
+-            "hall 4 4",
+-            "seats S1"));
+-        Assert.Contains("\nError: The hall cannot be changed after showings have been added.\n", stdout);
+-        Assert.Contains("\nC  .  .  .  .  .\nLegend", stdout);
+-        Assert.Equal(1, exitCode);
+-    }
++    public void ReconfigureBeforeShowings() => AssertOutput(
++        "hall 3 5\nhall 10 20\n",
++        "Hall configured: 3 rows x 5 seats (15 seats).",
++        "Hall configured: 10 rows x 20 seats (200 seats).");
+ 
+     [Fact]
+-    public void LockCheckedAfterArguments()
+-    {
+-        Assert.Equal(
+-            "Error: Seats per row must be a whole number from 1 to 30.",
+-            LastLine("hall 3 5", "add-movie Up 96", "add-showing M1 2026-12-01 10:00", "hall 4 31"));
+-    }
++    public void HallLocked() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\nhall 4 4\nhall 27 4\nshowings\n",
++        "Hall configured: 3 rows x 5 seats (15 seats).",
++        "Movie M1 added: Up (96 min).",
++        "Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.",
++        "Error: The hall cannot be changed after showings have been added.",
++        "Error: Rows must be a whole number from 1 to 26.",
++        "S1 | Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT | 15 of 15 available");
+ 
+     [Fact]
+-    public void MoviesWithoutHall()
+-    {
+-        Assert.Equal("Movie M1 added: Up (96 min).", LastLine("add-movie Up 96"));
+-    }
++    public void MoviesWithoutHall() => AssertOutput("add-movie Up 96\n", "Movie M1 added: Up (96 min).");
+ 
+-    // Returns the output of the last command and asserts it printed exactly one line (drift check F-02).
+-    private static string LastLine(params string[] commands)
+-    {
+-        var before = TestHarness.Run(TestHarness.Lines(commands[..^1])).Stdout.TrimEnd('\n').Split('\n');
+-        var lines = TestHarness.Run(TestHarness.Lines(commands)).Stdout.TrimEnd('\n').Split('\n');
+-        Assert.Equal(before.Length + 1, lines.Length);
+-        return lines[^1];
+-    }
++    [Fact]
++    public void WrongArgumentCount() => AssertOutput("hall 3\n", "Error: Usage: hall <rows> <seatsPerRow>");
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/InputReaderTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/InputReaderTests.cs
+--- tests/CinemaBooking.Tests/InputReaderTests.cs	2026-11-29 10:14:41
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/InputReaderTests.cs	2026-11-29 14:03:30
+@@ -5,96 +5,89 @@
+ 
+ public class InputReaderTests
+ {
++    private static List<string> ReadAll(byte[] bytes, int chunkSize = 4096)
++    {
++        var reader = new InputReader(new ChunkedStream(bytes, chunkSize));
++        var lines = new List<string>();
++        while (reader.ReadLine() is { } line)
++        {
++            lines.Add(line);
++        }
++
++        return lines;
++    }
++
++    private static byte[] Bytes(params object[] parts)
++    {
++        var result = new List<byte>();
++        foreach (var part in parts)
++        {
++            result.AddRange(part is string s ? Encoding.UTF8.GetBytes(s) : (byte[])part);
++        }
++
++        return [.. result];
++    }
++
+     [Fact]
+     public void CRLFLineEndingsAndBOM()
+     {
+-        byte[] input = [0xEF, 0xBB, 0xBF, .. Encoding.ASCII.GetBytes("movies\r\nexit\r\n")];
+-        var (stdout, exitCode) = TestHarness.RunBytes(input);
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies.", "Goodbye."), stdout);
+-        Assert.Equal(0, exitCode);
++        var bytes = Bytes(new byte[] { 0xEF, 0xBB, 0xBF }, "movies\r\nexit\r\n");
++        Assert.Equal(["movies", "exit"], ReadAll(bytes));
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies.", "Goodbye."), TestHarness.RunBytes(bytes).Stdout);
+     }
+ 
+     [Fact]
+     public void UTF16ByteOrderMarkIsNotDetected()
+     {
+-        byte[] input = [0xFF, 0xFE, .. Encoding.ASCII.GetBytes("movies\n")];
+-        var (stdout, _) = TestHarness.RunBytes(input);
++        var bytes = Bytes(new byte[] { 0xFF, 0xFE }, "movies\n");
++        Assert.Equal(["��movies"], ReadAll(bytes));
+         Assert.Equal(
+-            TestHarness.Lines(
+-                TestHarness.Banner,
+-                "Error: Unknown command '\uFFFD\uFFFDmovies'. Type 'help' for a list of commands."),
+-            stdout);
++            TestHarness.Lines(TestHarness.Banner, "Error: Unknown command '��movies'. Type 'help' for a list of commands."),
++            TestHarness.RunBytes(bytes).Stdout);
+     }
+ 
+     [Fact]
+     public void LastLineWithoutNewline()
+     {
++        Assert.Equal(["movies"], ReadAll(Bytes("movies")));
+         var (stdout, exitCode) = TestHarness.Run("movies");
+         Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies."), stdout);
+         Assert.Equal(0, exitCode);
+     }
+ 
+     [Fact]
+-    public void SplitsLinesAndRemovesOneCarriageReturn()
++    public void BomOnlyDroppedAtStart()
+     {
+-        Assert.Equal(["a", "b\r", "c\rd", "e"], ReadAll(Encoding.ASCII.GetBytes("a\r\nb\r\r\nc\rd\ne\r")));
++        Assert.Equal(["a", "﻿b"], ReadAll(Bytes(new byte[] { 0xEF, 0xBB, 0xBF }, "a\n", new byte[] { 0xEF, 0xBB, 0xBF }, "b")));
++        Assert.Equal(["﻿a"], ReadAll(Bytes(new byte[] { 0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF }, "a")));
+     }
+ 
+     [Fact]
+-    public void FinalEmptyRemainderIsNotALine()
++    public void CarriageReturnHandling()
+     {
+-        Assert.Equal(["a", ""], ReadAll(Encoding.ASCII.GetBytes("a\n\n")));
+-    }
+-
+-    [Fact]
+-    public void EmptyInputHasNoLines()
+-    {
++        Assert.Equal(["a", "b\rc", "d\r", "e"], ReadAll(Bytes("a\r\nb\rc\nd\r\r\ne\r")));
++        Assert.Equal(["a", string.Empty], ReadAll(Bytes("a\n\n")));
+         Assert.Empty(ReadAll([]));
+     }
+ 
+     [Fact]
+-    public void BomOnlyDroppedAtStart()
++    public void MaximalSubpartReplacement()
+     {
+-        byte[] input = [(byte)'a', (byte)'\n', 0xEF, 0xBB, 0xBF, (byte)'b'];
+-        Assert.Equal(["a", "\uFEFFb"], ReadAll(input));
++        // E2 82 is a truncated 3-byte sequence (one U+FFFD); C0 and 80 are each invalid (one U+FFFD each).
++        Assert.Equal(["a�b��c�"], ReadAll(Bytes("a", new byte[] { 0xE2, 0x82 }, "b", new byte[] { 0xC0, 0x80 }, "c", new byte[] { 0xF0, 0x9F })));
+     }
+ 
+     [Fact]
+-    public void InvalidBytesBecomeOneReplacementPerMaximalSubpart()
++    public void MultiByteCharacterSplitAcrossChunks()
+     {
+-        // E2 82 is a truncated three-byte sequence (one maximal subpart); C0 and 80 are each invalid on their own.
+-        byte[] input = [0xE2, 0x82, (byte)'x', 0xC0, 0x80, (byte)'\n'];
+-        Assert.Equal(["\uFFFDx\uFFFD\uFFFD"], ReadAll(input));
++        var bytes = Bytes("xé€\n", new byte[] { 0xEF, 0xBB, 0xBF }, "y");
++        Assert.Equal(["xé€", "﻿y"], ReadAll(bytes, chunkSize: 1));
++        Assert.Equal(["xé€"], ReadAll(Bytes(new byte[] { 0xEF, 0xBB, 0xBF }, "xé€"), chunkSize: 1));
+     }
+ 
+-    [Fact]
+-    public void MultiByteCharacterSplitAcrossReadsIsDecoded()
++    private sealed class ChunkedStream(byte[] data, int chunkSize) : MemoryStream(data)
+     {
+-        var reader = new InputReader(new OneByteStream(Encoding.UTF8.GetBytes("é€\n")));
+-        Assert.Equal("é€", reader.ReadLine());
+-        Assert.Null(reader.ReadLine());
+-    }
+-
+-    [Fact]
+-    public void TruncatedSequenceAtEndOfInputIsReplaced()
+-    {
+-        Assert.Equal(["a\uFFFD"], ReadAll([(byte)'a', 0xE2, 0x82]));
+-    }
+-
+-    private static List<string> ReadAll(byte[] bytes)
+-    {
+-        var reader = new InputReader(new MemoryStream(bytes));
+-        var lines = new List<string>();
+-        while (reader.ReadLine() is { } line)
+-        {
+-            lines.Add(line);
+-        }
+-
+-        return lines;
+-    }
+-
+-    private sealed class OneByteStream(byte[] data) : MemoryStream(data)
+-    {
+-        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 1));
++        public override int Read(byte[] buffer, int offset, int count) =>
++            base.Read(buffer, offset, Math.Min(count, chunkSize));
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/MovieCommandTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/MovieCommandTests.cs
+--- tests/CinemaBooking.Tests/MovieCommandTests.cs	2026-11-29 11:56:30
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/MovieCommandTests.cs	2026-11-29 14:04:42
+@@ -5,80 +5,71 @@
+     private const string InvalidTitle = "Error: Title must be 1 to 100 printable ASCII characters.";
+     private const string InvalidDuration = "Error: Duration must be a whole number of minutes from 1 to 600.";
+ 
+-    [Fact]
+-    public void AddMovieWithQuotedTitle()
++    private static void AssertOutput(string input, params string[] expected)
+     {
+-        Assert.Equal("Movie M1 added: The Matrix (136 min).", LastLine("add-movie \"  The Matrix \" 0136"));
++        var (stdout, _) = TestHarness.Run(input);
++        Assert.Equal(TestHarness.Lines([TestHarness.Banner, .. expected]), stdout);
+     }
+ 
+     [Fact]
+-    public void WhitespaceOnlyTitle()
+-    {
+-        Assert.Equal(InvalidTitle, LastLine("add-movie \"   \" 90"));
+-    }
++    public void AddMovieWithQuotedTitle() =>
++        AssertOutput("add-movie \"  The Matrix \" 0136\n", "Movie M1 added: The Matrix (136 min).");
+ 
+     [Fact]
+-    public void NonASCIITitleRejected()
+-    {
+-        Assert.Equal(InvalidTitle, LastLine("add-movie Ébène 90"));
+-    }
++    public void WhitespaceOnlyTitle() => AssertOutput("add-movie \"   \" 90\n", InvalidTitle);
+ 
+     [Fact]
+-    public void TitleLengthLimits()
+-    {
+-        Assert.Equal($"Movie M1 added: {new string('a', 100)} (1 min).", LastLine($"add-movie {new string('a', 100)} 1"));
+-        Assert.Equal(InvalidTitle, LastLine($"add-movie {new string('a', 101)} 1"));
+-    }
++    public void NonASCIITitleRejected() => AssertOutput("add-movie Ébène 90\n", InvalidTitle);
+ 
+     [Fact]
+-    public void TitleCheckedBeforeDuration()
+-    {
+-        Assert.Equal(InvalidTitle, LastLine("add-movie \"\" 0"));
+-    }
++    public void TitleCheckedBeforeDuration() => AssertOutput("add-movie \"\" 0\n", InvalidTitle);
+ 
+     [Fact]
+-    public void DurationOutOfRange()
+-    {
+-        Assert.Equal(InvalidDuration, LastLine("add-movie Up 601"));
+-    }
++    public void DurationOutOfRange() => AssertOutput("add-movie Up 601\nadd-movie Up 0\n", InvalidDuration, InvalidDuration);
+ 
+     [Fact]
+-    public void CaseInsensitiveDuplicate()
++    public void TitleLengthLimits()
+     {
+-        Assert.Equal("Error: A movie titled 'Dune' already exists (M1).", LastLine("add-movie Dune 155", "add-movie dune 166"));
++        var max = new string('x', 100);
++        AssertOutput(
++            $"add-movie {max} 1\nadd-movie {max}y 1\nadd-movie \"\ty\t\" 600\nadd-movie \"a \" 5\n",
++            $"Movie M1 added: {max} (1 min).",
++            InvalidTitle,
++            "Movie M2 added: y (600 min).",
++            InvalidTitle);
+     }
+ 
+     [Fact]
+-    public void DurationCheckedBeforeDuplicate()
+-    {
+-        Assert.Equal(InvalidDuration, LastLine("add-movie Dune 155", "add-movie dune 0"));
+-    }
++    public void CaseInsensitiveDuplicate() => AssertOutput(
++        "add-movie Dune 155\nadd-movie dune 166\n",
++        "Movie M1 added: Dune (155 min).",
++        "Error: A movie titled 'Dune' already exists (M1).");
+ 
+     [Fact]
+-    public void FailedAddDoesNotConsumeAnID()
+-    {
+-        Assert.Equal("Movie M2 added: Heat (170 min).", LastLine("add-movie Up 96", "add-movie Up 96", "add-movie Heat 170"));
+-    }
++    public void DurationCheckedBeforeDuplicate() => AssertOutput(
++        "add-movie Dune 155\nadd-movie dune 0\n",
++        "Movie M1 added: Dune (155 min).",
++        InvalidDuration);
+ 
+     [Fact]
+-    public void ListMovies()
+-    {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines("add-movie Inception 148", "add-movie Up 96", "movies"));
+-        Assert.EndsWith(TestHarness.Lines("M1 | Inception | 148 min", "M2 | Up | 96 min"), stdout);
+-    }
++    public void FailedAddDoesNotConsumeAnID() => AssertOutput(
++        "add-movie Up 96\nadd-movie Up 96\nadd-movie Heat 170\n",
++        "Movie M1 added: Up (96 min).",
++        "Error: A movie titled 'Up' already exists (M1).",
++        "Movie M2 added: Heat (170 min).");
+ 
+     [Fact]
+-    public void NoMovies()
+-    {
+-        Assert.Equal("No movies.", LastLine("movies"));
+-    }
++    public void ListMovies() => AssertOutput(
++        "movies\nadd-movie Inception 148\nadd-movie Up 96\nmovies\n",
++        "No movies.",
++        "Movie M1 added: Inception (148 min).",
++        "Movie M2 added: Up (96 min).",
++        "M1 | Inception | 148 min",
++        "M2 | Up | 96 min");
+ 
+-    // Returns the output of the last command and asserts it printed exactly one line (drift check F-02).
+-    private static string LastLine(params string[] commands)
+-    {
+-        var before = TestHarness.Run(TestHarness.Lines(commands[..^1])).Stdout.TrimEnd('\n').Split('\n');
+-        var lines = TestHarness.Run(TestHarness.Lines(commands)).Stdout.TrimEnd('\n').Split('\n');
+-        Assert.Equal(before.Length + 1, lines.Length);
+-        return lines[^1];
+-    }
++    [Fact]
++    public void WrongArgumentCount() => AssertOutput(
++        "add-movie The Matrix 136\nmovies all\n",
++        "Error: Usage: add-movie <title> <minutes>",
++        "Error: Usage: movies");
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/SeatMapRendererTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/SeatMapRendererTests.cs
+--- tests/CinemaBooking.Tests/SeatMapRendererTests.cs	2026-11-29 11:56:30
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/SeatMapRendererTests.cs	2026-11-29 14:05:32
+@@ -2,17 +2,16 @@
+ 
+ public class SeatMapRendererTests
+ {
++    private static string[] OutputLines(string input) =>
++        TestHarness.Run(input).Stdout.TrimEnd('\n').Split('\n');
++
+     [Fact]
+     public void SeatMapWithBookings()
+     {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            "hall 3 5",
+-            "add-movie Inception 148",
+-            "add-showing M1 2026-12-01 19:00",
+-            "book S1 Alice A1 A2",
+-            "seats S1"));
+-        Assert.EndsWith(
+-            TestHarness.Lines(
++        var lines = OutputLines(
++            "hall 3 5\nadd-movie Inception 148\nadd-showing M1 2026-12-01 19:00\nbook S1 Alice A1 A2\nseats S1\n");
++        Assert.Equal(
++            [
+                 "Seat map for S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT",
+                 "     SCREEN",
+                 "   1  2  3  4  5",
+@@ -20,46 +19,38 @@
+                 "B  .  .  .  .  .",
+                 "C  .  .  .  .  .",
+                 "Legend: . = available, X = booked",
+-                "Available: 13 of 15"),
+-            stdout);
++                "Available: 13 of 15",
++            ],
++            lines[5..]);
+     }
+ 
+     [Fact]
+     public void NarrowHallHasNoSCREENIndent()
+     {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            "hall 1 1",
+-            "add-movie Up 96",
+-            "add-showing M1 2026-12-01 10:00",
+-            "seats S1"));
+-        Assert.EndsWith(
+-            TestHarness.Lines(
++        var lines = OutputLines("hall 1 1\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\nseats S1\n");
++        Assert.Equal(
++            [
+                 "Seat map for S1: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT",
+                 "SCREEN",
+                 "   1",
+                 "A  .",
+                 "Legend: . = available, X = booked",
+-                "Available: 1 of 1"),
+-            stdout);
++                "Available: 1 of 1",
++            ],
++            lines[4..]);
+     }
+ 
+     [Fact]
+     public void TwoDigitSeatNumbers()
+     {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            "hall 1 12",
+-            "add-movie Up 96",
+-            "add-showing M1 2026-12-01 10:00",
+-            "seats S1"));
+-        Assert.EndsWith(
+-            TestHarness.Lines(
+-                "Seat map for S1: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT",
++        var lines = OutputLines("hall 1 12\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\nseats S1\n");
++        Assert.Equal(
++            [
+                 "               SCREEN",
+                 "   1  2  3  4  5  6  7  8  9 10 11 12",
+                 "A  .  .  .  .  .  .  .  .  .  .  .  .",
+-                "Legend: . = available, X = booked",
+-                "Available: 12 of 12"),
+-            stdout);
++            ],
++            lines[5..8]);
+     }
+ 
+     [Fact]
+@@ -68,5 +59,27 @@
+         var (stdout, exitCode) = TestHarness.Run("seats S9\n");
+         Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Error: Showing 'S9' not found."), stdout);
+         Assert.Equal(1, exitCode);
++    }
++
++    [Theory]
++    [InlineData(2, 7, 0)]
++    [InlineData(3, 10, 2)]
++    [InlineData(30, 91, 42)]
++    public void ScreenIndentFollowsFormula(int seatsPerRow, int width, int indent)
++    {
++        var expected = new string(' ', indent) + "SCREEN";
++        Assert.Equal(width, 1 + (3 * seatsPerRow));
++        var lines = OutputLines($"hall 26 {seatsPerRow}\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\nseats S1\n");
++        Assert.Equal(expected, lines[5]);
++        Assert.Equal(width, lines[6].Length);
++        Assert.Equal("Z" + string.Concat(Enumerable.Repeat("  .", seatsPerRow)), lines[32]);
++    }
++
++    [Fact]
++    public void CancelledSeatsShowAsAvailable()
++    {
++        var lines = OutputLines(
++            "hall 2 2\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\nbook S1 A b2\nbook S1 B a1\ncancel B1\nseats s1\n");
++        Assert.Equal(["A  X  .", "B  .  .", "Legend: . = available, X = booked", "Available: 3 of 4"], lines[^4..]);
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/SessionTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/SessionTests.cs
+--- tests/CinemaBooking.Tests/SessionTests.cs	2026-11-29 10:30:29
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/SessionTests.cs	2026-11-29 14:06:41
+@@ -1,3 +1,4 @@
++using System.Diagnostics;
+ using System.Text;
+ using CinemaBooking.Cli;
+ 
+@@ -5,42 +6,51 @@
+ 
+ public class SessionTests
+ {
++    private const string UnknownNope = "Error: Unknown command 'nope'. Type 'help' for a list of commands.";
+     private const string InvalidArgumentsLine =
+         "Error: Invalid command-line arguments. Run with no arguments for interactive mode, or with --file <path> for file mode.";
+ 
+-    [Fact]
+-    public void NonASCIILookalikeIsNotFolded()
++    private static void AssertOutput(string input, params string[] expected)
+     {
+-        var (stdout, _) = TestHarness.Run("exıt\n");
+-        Assert.Equal(
+-            TestHarness.Lines(TestHarness.Banner, "Error: Unknown command 'exıt'. Type 'help' for a list of commands."),
+-            stdout);
++        var (stdout, _) = TestHarness.Run(input);
++        Assert.Equal(TestHarness.Lines([TestHarness.Banner, .. expected]), stdout);
+     }
+ 
+-    [Fact]
+-    public void VerticalTabIsNotWhitespace()
++    private static void WithTempDirectory(Action<string> body)
+     {
+-        var (stdout, _) = TestHarness.Run("movies\u000B\n");
+-        Assert.Equal(
+-            TestHarness.Lines(
+-                TestHarness.Banner,
+-                "Error: Unknown command 'movies\u000B'. Type 'help' for a list of commands."),
+-            stdout);
++        var directory = Directory.CreateTempSubdirectory("cinema-tests-");
++        try
++        {
++            body(directory.FullName);
++        }
++        finally
++        {
++            directory.Delete(recursive: true);
++        }
+     }
+ 
+     [Fact]
++    public void NonASCIILookalikeIsNotFolded() =>
++        AssertOutput("exıt\n", "Error: Unknown command 'exıt'. Type 'help' for a list of commands.");
++
++    [Fact]
++    public void VerticalTabIsNotWhitespace() =>
++        AssertOutput("movies\u000B\n", "Error: Unknown command 'movies\u000B'. Type 'help' for a list of commands.");
++
++    [Fact]
+     public void RunsOffline()
+     {
+         var caseDirectory = Path.Combine(ConformanceTests.CasesDirectory(), "001-golden");
+         var (stdout, exitCode) = TestHarness.RunBytes(File.ReadAllBytes(Path.Combine(caseDirectory, "input.txt")));
+-        Assert.Equal(File.ReadAllText(Path.Combine(caseDirectory, "expected-stdout.txt"), new UTF8Encoding(false)), stdout);
++        Assert.Equal(File.ReadAllText(Path.Combine(caseDirectory, "expected-stdout.txt")), stdout);
+         Assert.Equal(1, exitCode);
+     }
+ 
+     [Fact]
+     public void StateIsNotPersisted()
+     {
+-        TestHarness.Run(TestHarness.Lines("hall 3 5", "add-movie Up 96", "add-showing M1 2026-12-01 10:00", "exit"));
++        var first = TestHarness.Run("hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\nexit\n");
++        Assert.Equal(0, first.ExitCode);
+         var (stdout, _) = TestHarness.Run("showings\n");
+         Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No showings."), stdout);
+     }
+@@ -54,110 +64,105 @@
+     }
+ 
+     [Fact]
+-    public void FileModeRunsAScript()
++    public void FileModeRunsAScript() => WithTempDirectory(dir =>
+     {
+-        var directory = CreateTempDirectory();
+-        File.WriteAllText(Path.Combine(directory, "script.txt"), "movies\nexit\n");
++        File.WriteAllText(Path.Combine(dir, "script.txt"), "movies\nexit\n");
+         var (stdout, exitCode) = TestHarness.Run(
+-            string.Empty,
+-            args: ["--file", "script.txt"],
+-            baseDirectory: directory,
+-            stdin: new ThrowingStream());
++            string.Empty, args: ["--file", "script.txt"], baseDirectory: dir, stdin: new ThrowingStream());
+         Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies.", "Goodbye."), stdout);
+         Assert.Equal(0, exitCode);
+-    }
++    });
+ 
+     [Theory]
+     [InlineData("001-golden")]
+     [InlineData("009-encoding")]
+     [InlineData("014-unicode-traps")]
+     [InlineData("017-more-traps")]
+-    public void FileModeEqualsRedirectedInput(string caseName)
++    public void FileModeEqualsRedirectedInput(string caseName) => WithTempDirectory(dir =>
+     {
+-        var inputPath = Path.Combine(ConformanceTests.CasesDirectory(), caseName, "input.txt");
+-        var bytes = File.ReadAllBytes(inputPath);
++        var bytes = File.ReadAllBytes(Path.Combine(ConformanceTests.CasesDirectory(), caseName, "input.txt"));
++        File.WriteAllBytes(Path.Combine(dir, "f"), bytes);
++        var fileMode = TestHarness.RunBytes([], args: ["--file", "f"], baseDirectory: dir, stdin: new ThrowingStream());
+         var redirected = TestHarness.RunBytes(bytes);
+-        var fileMode = TestHarness.RunBytes([], args: ["--file", inputPath], stdin: new ThrowingStream());
+         Assert.Equal(redirected.Stdout, fileMode.Stdout);
+         Assert.Equal(redirected.ExitCode, fileMode.ExitCode);
+-    }
++    });
+ 
+     [Fact]
+-    public void FileModeFromATerminalShowsNoPrompt()
++    public void FileModeFromATerminalShowsNoPrompt() => WithTempDirectory(dir =>
+     {
+-        var directory = CreateTempDirectory();
+-        File.WriteAllText(Path.Combine(directory, "script.txt"), "movies\n");
++        File.WriteAllText(Path.Combine(dir, "script.txt"), "movies\n");
+         var (stdout, exitCode) = TestHarness.Run(
+-            string.Empty,
+-            interactive: true,
+-            args: ["--file", "script.txt"],
+-            baseDirectory: directory,
+-            stdin: new ThrowingStream());
++            string.Empty, interactive: true, args: ["--file", "script.txt"], baseDirectory: dir, stdin: new ThrowingStream());
+         Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies."), stdout);
+-        Assert.DoesNotContain("> ", stdout);
++        Assert.DoesNotContain("> ", stdout, StringComparison.Ordinal);
+         Assert.Equal(0, exitCode);
+-    }
++    });
+ 
+     [Fact]
+-    public void MissingFile()
++    public void MissingFile() => WithTempDirectory(dir =>
+     {
+         var (stdout, exitCode) = TestHarness.Run(
+-            string.Empty,
+-            args: ["--file", "missing.txt"],
+-            baseDirectory: CreateTempDirectory(),
+-            stdin: new ThrowingStream());
++            "movies\n", args: ["--file", "missing.txt"], baseDirectory: dir, stdin: new ThrowingStream());
+         Assert.Equal("Error: Cannot read file 'missing.txt'.\n", stdout);
+         Assert.Equal(2, exitCode);
+-    }
++    });
+ 
+     [Fact]
+-    public void InvalidArguments()
++    public void UnreadablePathsGiveCannotReadFile() => WithTempDirectory(dir =>
+     {
+-        var (stdout, exitCode) = TestHarness.Run(
+-            string.Empty,
+-            args: ["setup.txt"],
+-            baseDirectory: CreateTempDirectory(),
+-            stdin: new ThrowingStream());
+-        Assert.Equal(InvalidArgumentsLine + "\n", stdout);
+-        Assert.Equal(2, exitCode);
+-    }
++        Directory.CreateDirectory(Path.Combine(dir, "subdir"));
++        foreach (var path in new[] { "subdir", string.Empty, "-" })
++        {
++            var (stdout, exitCode) = TestHarness.Run(
++                "movies\n", args: ["--file", path], baseDirectory: dir, stdin: new ThrowingStream());
++            Assert.Equal($"Error: Cannot read file '{path}'.\n", stdout);
++            Assert.Equal(2, exitCode);
++        }
++    });
+ 
+     [Fact]
+-    public void OptionIsCaseSensitive()
++    public void InvalidArguments() => WithTempDirectory(dir =>
+     {
+-        var directory = CreateTempDirectory();
+-        File.WriteAllText(Path.Combine(directory, "script.txt"), "movies\n");
++        File.WriteAllText(Path.Combine(dir, "setup.txt"), "movies\n");
+         var (stdout, exitCode) = TestHarness.Run(
+-            string.Empty,
+-            args: ["--FILE", "script.txt"],
+-            baseDirectory: directory,
+-            stdin: new ThrowingStream());
++            "movies\n", args: ["setup.txt"], baseDirectory: dir, stdin: new ThrowingStream());
+         Assert.Equal(InvalidArgumentsLine + "\n", stdout);
+         Assert.Equal(2, exitCode);
+-    }
++    });
+ 
+     [Fact]
+-    public void RedirectedInputHasNoPrompt()
++    public void OptionIsCaseSensitive() => WithTempDirectory(dir =>
+     {
+-        var (stdout, _) = TestHarness.Run("movies\n");
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies."), stdout);
+-    }
++        File.WriteAllText(Path.Combine(dir, "script.txt"), "movies\n");
++        foreach (string[] args in new[] { new[] { "--FILE", "script.txt" }, ["--file"], ["--file", "script.txt", "x"] })
++        {
++            var (stdout, exitCode) = TestHarness.Run(
++                "movies\n", args: args, baseDirectory: dir, stdin: new ThrowingStream());
++            Assert.Equal(InvalidArgumentsLine + "\n", stdout);
++            Assert.Equal(2, exitCode);
++        }
++    });
+ 
+     [Fact]
++    public void RedirectedInputHasNoPrompt() => AssertOutput("movies\n", "No movies.");
++
++    [Fact]
+     public void TerminalInputShowsPrompt()
+     {
+-        var (stdout, _) = TestHarness.Run("movies\n", interactive: true);
++        var (stdout, exitCode) = TestHarness.Run("movies\n", interactive: true);
+         Assert.Equal(TestHarness.Banner + "\n> No movies.\n> ", stdout);
++        Assert.Equal(0, exitCode);
+     }
+ 
+     [Fact]
+     public void ResponseAppearsBeforeTheNextLineIsTyped()
+     {
+         using var output = new MemoryStream();
+-        var input = new ScriptedStream(output);
++        using var input = new SnapshotStream(Encoding.UTF8.GetBytes("movies\n"), output);
+         var exitCode = App.Run([], input, output, false, Program.OpenForReading);
+-        Assert.Equal(2, input.Reads);
+         Assert.Equal(0, exitCode);
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies."), input.SnapshotAtSecondRead);
+     }
+ 
+     [Fact]
+@@ -169,64 +174,56 @@
+     }
+ 
+     [Fact]
+-    public void KeywordIsCaseInsensitive()
+-    {
+-        var (stdout, _) = TestHarness.Run("MoViEs\n");
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "No movies."), stdout);
+-    }
++    public void KeywordIsCaseInsensitive() => AssertOutput("MoViEs\n", "No movies.");
+ 
+     [Fact]
+-    public void UnknownCommand()
+-    {
+-        var (stdout, _) = TestHarness.Run("Delete S1\n");
+-        Assert.Equal(
+-            TestHarness.Lines(TestHarness.Banner, "Error: Unknown command 'Delete'. Type 'help' for a list of commands."),
+-            stdout);
+-    }
++    public void UnknownCommand() =>
++        AssertOutput("Delete S1\n", "Error: Unknown command 'Delete'. Type 'help' for a list of commands.");
+ 
+     [Fact]
+-    public void EmptyQuotedKeyword()
+-    {
+-        var (stdout, _) = TestHarness.Run("\"\"\n");
+-        Assert.Equal(
+-            TestHarness.Lines(TestHarness.Banner, "Error: Unknown command ''. Type 'help' for a list of commands."),
+-            stdout);
+-    }
++    public void EmptyQuotedKeyword() =>
++        AssertOutput("\"\"\n", "Error: Unknown command ''. Type 'help' for a list of commands.");
+ 
+     [Fact]
+-    public void WrongArgumentCount()
+-    {
+-        var (stdout, exitCode) = TestHarness.Run("exit now\nmovies\n");
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Error: Usage: exit", "No movies."), stdout);
+-        Assert.Equal(1, exitCode);
+-    }
++    public void WrongArgumentCount() => AssertOutput("exit now\nmovies\n", "Error: Usage: exit", "No movies.");
+ 
+     [Fact]
+-    public void BookNeedsThreeArguments()
+-    {
+-        var (stdout, _) = TestHarness.Run("book S1 Bob\n");
+-        Assert.Equal(
+-            TestHarness.Lines(TestHarness.Banner, "Error: Usage: book <showingId> <name> <seat> [<seat> ...]"),
+-            stdout);
+-    }
++    public void BookNeedsThreeArguments() =>
++        AssertOutput("book S1 Bob\n", "Error: Usage: book <showingId> <name> <seat> [<seat> ...]");
+ 
+     [Fact]
+-    public void EchoOfAQuotedToken()
+-    {
+-        var (stdout, _) = TestHarness.Run("seats \"s 1\"\n");
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Error: Showing 's 1' not found."), stdout);
+-    }
++    public void UsageForEveryCommand() => AssertOutput(
++        "hall\nadd-movie x\nmovies x\nadd-showing M1 2026-12-01\nshowings x\nseats\nbook\ncancel\nbooking B1 B2\nbookings\nhelp x\nexit x\n",
++        "Error: Usage: hall <rows> <seatsPerRow>",
++        "Error: Usage: add-movie <title> <minutes>",
++        "Error: Usage: movies",
++        "Error: Usage: add-showing <movieId> <yyyy-MM-dd> <HH:mm>",
++        "Error: Usage: showings",
++        "Error: Usage: seats <showingId>",
++        "Error: Usage: book <showingId> <name> <seat> [<seat> ...]",
++        "Error: Usage: cancel <bookingId>",
++        "Error: Usage: booking <bookingId>",
++        "Error: Usage: bookings <showingId>",
++        "Error: Usage: help",
++        "Error: Usage: exit");
+ 
+     [Fact]
++    public void EchoOfAQuotedToken() => AssertOutput("seats \"s 1\"\n", "Error: Showing 's 1' not found.");
++
++    [Fact]
++    public void EchoIsRaw() => AssertOutput(
++        "seats \"\u001B[31mé\"\nboo\u0000king\n",
++        "Error: Showing '\u001B[31mé' not found.",
++        "Error: Unknown command 'boo\u0000king'. Type 'help' for a list of commands.");
++
++    [Fact]
+     public void ErrorsGoToStandardOutput()
+     {
+         using var stdin = new MemoryStream(Encoding.UTF8.GetBytes("nope\n"));
+         using var stdout = new MemoryStream();
+         using var stderr = new MemoryStream();
+         var exitCode = Program.Guard(() => App.Run([], stdin, stdout, false, Program.OpenForReading), stderr);
+-        Assert.Equal(
+-            TestHarness.Lines(TestHarness.Banner, "Error: Unknown command 'nope'. Type 'help' for a list of commands."),
+-            Encoding.UTF8.GetString(stdout.ToArray()));
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, UnknownNope), Encoding.UTF8.GetString(stdout.ToArray()));
+         Assert.Empty(stderr.ToArray());
+         Assert.Equal(1, exitCode);
+     }
+@@ -234,11 +231,10 @@
+     [Fact]
+     public void HelpOutput()
+     {
+-        var expectedPath = Path.Combine(ConformanceTests.CasesDirectory(), "002-session", "expected-stdout.txt");
+-        var expected = File.ReadAllText(expectedPath, new UTF8Encoding(false)).Split('\n')[1..14];
+-        var (stdout, exitCode) = TestHarness.Run("help\n");
+-        Assert.Equal(TestHarness.Lines([TestHarness.Banner, .. expected]), stdout);
+-        Assert.Equal(0, exitCode);
++        var expected = File.ReadAllText(Path.Combine(ConformanceTests.CasesDirectory(), "002-session", "expected-stdout.txt"))
++            .Split('\n')[1..14];
++        Assert.Equal("Available commands:", expected[0]);
++        AssertOutput("help\n", expected);
+     }
+ 
+     [Fact]
+@@ -247,8 +243,7 @@
+         using var output = new MemoryStream();
+         using var stderr = new MemoryStream();
+         var exitCode = Program.Guard(
+-            () => App.Run([], new ThrowingStream(), output, false, Program.OpenForReading),
+-            stderr);
++            () => App.Run([], new ThrowingStream(), output, false, Program.OpenForReading), stderr);
+         Assert.Equal(2, exitCode);
+         Assert.Equal("Fatal error.\n", Encoding.UTF8.GetString(stderr.ToArray()));
+         Assert.Equal(TestHarness.Banner + "\n", Encoding.UTF8.GetString(output.ToArray()));
+@@ -260,8 +255,7 @@
+         using var output = new MemoryStream();
+         using var stderr = new MemoryStream();
+         var exitCode = Program.Guard(
+-            () => App.Run(["--file", "x"], new ThrowingStream(), output, false, _ => new ThrowingStream()),
+-            stderr);
++            () => App.Run(["--file", "x"], new ThrowingStream(), output, false, _ => new ThrowingStream()), stderr);
+         Assert.Equal(2, exitCode);
+         Assert.Equal("Fatal error.\n", Encoding.UTF8.GetString(stderr.ToArray()));
+         Assert.Equal(TestHarness.Banner + "\n", Encoding.UTF8.GetString(output.ToArray()));
+@@ -271,12 +265,7 @@
+     public void ErrorsSetExitCode1()
+     {
+         var (stdout, exitCode) = TestHarness.Run("nope\nexit\n");
+-        Assert.Equal(
+-            TestHarness.Lines(
+-                TestHarness.Banner,
+-                "Error: Unknown command 'nope'. Type 'help' for a list of commands.",
+-                "Goodbye."),
+-            stdout);
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, UnknownNope, "Goodbye."), stdout);
+         Assert.Equal(1, exitCode);
+     }
+ 
+@@ -300,130 +289,91 @@
+     public void InternalFaultIsContained()
+     {
+         var calls = 0;
+-        var (stdout, exitCode) = TestHarness.Run(
+-            "movies\nexit\n",
+-            beforeExecute: _ =>
++        var (stdout, exitCode) = TestHarness.Run("movies\nexit\n", beforeExecute: _ =>
++        {
++            if (calls++ == 0)
+             {
+-                if (++calls == 1)
+-                {
+-                    throw new InvalidOperationException("Injected fault.");
+-                }
+-            });
++                throw new InvalidOperationException("test hook");
++            }
++        });
+         Assert.Equal(TestHarness.Lines(TestHarness.Banner, "Error: An unexpected error occurred.", "Goodbye."), stdout);
+         Assert.Equal(1, exitCode);
+     }
+ 
+-    private static string CreateTempDirectory() => Directory.CreateTempSubdirectory("cinema-booking-tests-").FullName;
+-
+-    /// <summary>A readable stream whose every read fails with an I/O error.</summary>
+-    private sealed class ThrowingStream : Stream
++    [Fact]
++    public void RedirectionSharesFileOffset()
+     {
+-        public override bool CanRead => true;
+-
+-        public override bool CanSeek => false;
+-
+-        public override bool CanWrite => false;
+-
+-        public override long Length => throw new NotSupportedException();
+-
+-        public override long Position
++        if (OperatingSystem.IsWindows())
+         {
+-            get => throw new NotSupportedException();
+-            set => throw new NotSupportedException();
++            return;
+         }
+ 
+-        public override void Flush()
++        WithTempDirectory(dir =>
+         {
+-        }
++            var outFile = Path.Combine(dir, "out.txt");
++            var inFile = Path.Combine(dir, "in.txt");
++            File.WriteAllText(inFile, "nope\n");
++            var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } h ? h : "dotnet";
++            var dll = Path.Combine(AppContext.BaseDirectory, "CinemaBooking.Cli.dll");
++            const string Script =
++                "echo first > $1; $2 $3 < $4 >> $1; c1=$?; { echo mid; $2 $3 < $4; c2=$?; echo last; } >> $1; exit $((c1 * 16 + c2))";
+ 
+-        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("Read failed.");
++            var start = new ProcessStartInfo("/bin/sh")
++            {
++                RedirectStandardOutput = true,
++                RedirectStandardError = true,
++                UseShellExecute = false,
++            };
++            foreach (var arg in new[] { "-c", Script, "sh", outFile, host, dll, inFile })
++            {
++                start.ArgumentList.Add(arg);
++            }
+ 
+-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+-
+-        public override void SetLength(long value) => throw new NotSupportedException();
+-
+-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+-    }
+-
+-    /// <summary>Returns <c>movies\n</c> on the first read; on the second read checks the output is already written.</summary>
+-    private sealed class ScriptedStream(MemoryStream output) : Stream
+-    {
+-        public int Reads { get; private set; }
+-
+-        public override bool CanRead => true;
+-
+-        public override bool CanSeek => false;
+-
+-        public override bool CanWrite => false;
+-
+-        public override long Length => throw new NotSupportedException();
+-
+-        public override long Position
+-        {
+-            get => throw new NotSupportedException();
+-            set => throw new NotSupportedException();
+-        }
+-
+-        public override void Flush()
+-        {
+-        }
+-
+-        public override int Read(byte[] buffer, int offset, int count)
+-        {
+-            Reads++;
+-            if (Reads == 1)
++            using var process = Process.Start(start)!;
++            var stdoutTask = process.StandardOutput.ReadToEndAsync();
++            var stderrTask = process.StandardError.ReadToEndAsync();
++            if (!process.WaitForExit(TimeSpan.FromSeconds(60)))
+             {
+-                var line = Encoding.ASCII.GetBytes("movies\n");
+-                line.CopyTo(buffer, offset);
+-                return line.Length;
++                process.Kill(entireProcessTree: true);
++                Assert.Fail("The CLI did not finish within 60 s.");
+             }
+ 
++            process.WaitForExit();
++            Assert.Equal(string.Empty, stdoutTask.Result);
++            Assert.Equal(string.Empty, stderrTask.Result);
++            Assert.Equal(17, process.ExitCode);
+             Assert.Equal(
+-                TestHarness.Lines(TestHarness.Banner, "No movies."),
+-                Encoding.UTF8.GetString(output.ToArray()));
+-            return 0;
+-        }
++                TestHarness.Lines("first", TestHarness.Banner, UnknownNope, "mid", TestHarness.Banner, UnknownNope, "last"),
++                File.ReadAllText(outFile));
++        });
++    }
+ 
+-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
++    /// <summary>A stream whose reads always fail with an I/O error.</summary>
++    private sealed class ThrowingStream : MemoryStream
++    {
++        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("read failed");
+ 
+-        public override void SetLength(long value) => throw new NotSupportedException();
+-
+-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
++        public override int Read(Span<byte> buffer) => throw new IOException("read failed");
+     }
+ 
+-    [Fact]
+-    public void RedirectionSharesFileOffset()
++    /// <summary>Returns its data on the first read; on the second, records the output so far and ends the input.</summary>
++    private sealed class SnapshotStream(byte[] data, MemoryStream output) : MemoryStream
+     {
+-        // Implementation review r2 F-01: on POSIX the program must write at the shared file offset, so appending
+-        // and grouped redirections keep every byte. Runs the real executable through /bin/sh. Not applicable on Windows.
+-        if (OperatingSystem.IsWindows())
+-        {
+-            return;
+-        }
++        private int _reads;
+ 
+-        var dir = Directory.CreateTempSubdirectory().FullName;
+-        try
++        public string? SnapshotAtSecondRead { get; private set; }
++
++        public override int Read(byte[] buffer, int offset, int count)
+         {
+-            File.WriteAllText(Path.Combine(dir, "in.txt"), "movies\n");
+-            var dll = typeof(Program).Assembly.Location;
+-            var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+-            const string script = "printf 'LOG\\n' > out; { \"$0\" \"$1\" < in.txt >> out; echo \"cli=$?\" > code; echo AFTER; } >> out";
+-            var psi = new System.Diagnostics.ProcessStartInfo("/bin/sh", ["-c", script, host, dll]) { WorkingDirectory = dir };
+-            using var process = System.Diagnostics.Process.Start(psi)!;
+-            if (!process.WaitForExit(60_000))
++            _reads++;
++            if (_reads == 1)
+             {
+-                process.Kill(entireProcessTree: true);
+-                Assert.Fail("The CLI did not finish within 60 seconds.");
++                data.CopyTo(buffer, offset);
++                return data.Length;
+             }
+ 
+-            Assert.Equal("cli=0\n", File.ReadAllText(Path.Combine(dir, "code")));
+-            Assert.Equal(
+-                "LOG\n" + TestHarness.Lines(TestHarness.Banner, "No movies.") + "AFTER\n",
+-                File.ReadAllText(Path.Combine(dir, "out")));
+-        }
+-        finally
+-        {
+-            Directory.Delete(dir, true);
++            SnapshotAtSecondRead ??= Encoding.UTF8.GetString(output.ToArray());
++            return 0;
+         }
+     }
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/ShowingCommandTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/ShowingCommandTests.cs
+--- tests/CinemaBooking.Tests/ShowingCommandTests.cs	2026-11-29 11:56:47
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/ShowingCommandTests.cs	2026-11-29 14:04:49
+@@ -2,225 +2,141 @@
+ 
+ public class ShowingCommandTests
+ {
+-    private const string Hall = "hall 3 5";
+-    private const string Inception = "add-movie Inception 148";
+-    private const string Up = "add-movie Up 96";
++    private const string Hall = "Hall configured: 3 rows x 5 seats (15 seats).";
++    private const string Inception = "Movie M1 added: Inception (148 min).";
++    private const string Up = "Movie M1 added: Up (96 min).";
+ 
+-    [Fact]
+-    public void HostTimeZoneHasNoEffect()
++    private static void AssertOutput(string input, params string[] expected)
+     {
+-        Assert.Equal(
+-            "Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.",
+-            LastLine(Hall, Up, "add-showing M1 2026-12-01 10:00"));
+-
+-        // Drift check F-03: also run the real executable under a host time zone far from SGT (POSIX only).
+-        if (!OperatingSystem.IsWindows())
+-        {
+-            var psi = new System.Diagnostics.ProcessStartInfo(
+-                Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+-                [typeof(CinemaBooking.Cli.Program).Assembly.Location])
+-            {
+-                RedirectStandardInput = true,
+-                RedirectStandardOutput = true,
+-            };
+-            psi.Environment["TZ"] = "Pacific/Kiritimati";
+-            using var process = System.Diagnostics.Process.Start(psi)!;
+-            process.StandardInput.Write("hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\n");
+-            process.StandardInput.Close();
+-            var stdout = process.StandardOutput.ReadToEnd();
+-            if (!process.WaitForExit(60_000))
+-            {
+-                process.Kill(entireProcessTree: true);
+-                Assert.Fail("The CLI did not finish within 60 seconds.");
+-            }
+-
+-            Assert.EndsWith("Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.\n", stdout);
+-        }
++        var (stdout, _) = TestHarness.Run(input);
++        Assert.Equal(TestHarness.Lines([TestHarness.Banner, .. expected]), stdout);
+     }
+ 
+-    [Fact]
+-    public void YearBelow1000IsZeroPadded()
+-    {
+-        Assert.Equal(
+-            "Showing S1 added: Up, 0001-01-01 00:00 to 0001-01-01 01:36 SGT.",
+-            LastLine(Hall, Up, "add-showing M1 0001-01-01 00:00"));
+-    }
++    private static string Invalid(string dateTime) => $"Error: Invalid date/time '{dateTime}'. Use yyyy-MM-dd HH:mm (SGT).";
+ 
+     [Fact]
+-    public void ScheduleShowing()
+-    {
+-        Assert.Equal(
+-            "Showing S1 added: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.",
+-            LastLine(Hall, Inception, "add-showing M1 2026-12-01 19:00"));
+-    }
++    public void HostTimeZoneHasNoEffect() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\n",
++        Hall,
++        Up,
++        "Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.");
+ 
+     [Fact]
+-    public void CrossingMidnight()
+-    {
+-        Assert.Equal(
+-            "Showing S1 added: Inception, 2026-12-31 23:00 to 2027-01-01 01:28 SGT.",
+-            LastLine(Hall, Inception, "add-showing M1 2026-12-31 23:00"));
+-    }
++    public void YearBelow1000IsZeroPadded() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 0001-01-01 00:00\n",
++        Hall,
++        Up,
++        "Showing S1 added: Up, 0001-01-01 00:00 to 0001-01-01 01:36 SGT.");
+ 
+     [Fact]
+-    public void ImpossibleDate()
+-    {
+-        Assert.Equal(
+-            "Error: Invalid date/time '2026-02-29 10:00'. Use yyyy-MM-dd HH:mm (SGT).",
+-            LastLine(Hall, Up, "add-showing M1 2026-02-29 10:00"));
+-    }
++    public void ScheduleShowing() => AssertOutput(
++        "hall 3 5\nadd-movie Inception 148\nadd-showing M1 2026-12-01 19:00\n",
++        Hall,
++        Inception,
++        "Showing S1 added: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.");
+ 
+     [Fact]
+-    public void LeapCenturies()
+-    {
+-        Assert.Equal(
+-            "Error: Invalid date/time '1900-02-29 10:00'. Use yyyy-MM-dd HH:mm (SGT).",
+-            LastLine(Hall, Up, "add-showing M1 1900-02-29 10:00"));
+-        Assert.Equal(
+-            "Showing S1 added: Up, 2000-02-29 10:00 to 2000-02-29 11:36 SGT.",
+-            LastLine(Hall, Up, "add-showing M1 2000-02-29 10:00"));
+-    }
++    public void CrossingMidnight() => AssertOutput(
++        "hall 3 5\nadd-movie Inception 148\nadd-showing M1 2026-12-31 23:00\n",
++        Hall,
++        Inception,
++        "Showing S1 added: Inception, 2026-12-31 23:00 to 2027-01-01 01:28 SGT.");
+ 
+     [Fact]
+-    public void UnpaddedTime()
+-    {
+-        Assert.Equal(
+-            "Error: Invalid date/time '2026-12-01 9:00'. Use yyyy-MM-dd HH:mm (SGT).",
+-            LastLine(Hall, Up, "add-showing M1 2026-12-01 9:00"));
+-    }
++    public void ImpossibleDate() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-02-29 10:00\n",
++        Hall,
++        Up,
++        Invalid("2026-02-29 10:00"));
+ 
+     [Fact]
+-    public void EndBeyondRepresentableRange()
+-    {
+-        Assert.Equal(
+-            "Error: Invalid date/time '9999-12-31 23:00'. Use yyyy-MM-dd HH:mm (SGT).",
+-            LastLine(Hall, Inception, "add-showing M1 9999-12-31 23:00"));
+-    }
++    public void LeapCenturies() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 1900-02-29 10:00\nadd-showing M1 2000-02-29 10:00\n",
++        Hall,
++        Up,
++        Invalid("1900-02-29 10:00"),
++        "Showing S1 added: Up, 2000-02-29 10:00 to 2000-02-29 11:36 SGT.");
+ 
+     [Fact]
+-    public void EndAtLastRepresentableMinute()
+-    {
+-        Assert.Equal(
+-            "Showing S1 added: Inception, 9999-12-31 21:31 to 9999-12-31 23:59 SGT.",
+-            LastLine(Hall, Inception, "add-showing M1 9999-12-31 21:31"));
+-    }
++    public void UnpaddedTime() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-12-01 9:00\n",
++        Hall,
++        Up,
++        Invalid("2026-12-01 9:00"));
+ 
+     [Fact]
+-    public void MovieCheckedFirst()
+-    {
+-        Assert.Equal("Error: Movie 'M7' not found.", LastLine("add-showing M7 bad bad"));
+-    }
++    public void EndBeyondRepresentableRange() => AssertOutput(
++        "hall 3 5\nadd-movie Inception 148\nadd-showing M1 9999-12-31 23:00\nadd-showing M1 9999-12-31 21:31\n",
++        Hall,
++        Inception,
++        Invalid("9999-12-31 23:00"),
++        "Showing S1 added: Inception, 9999-12-31 21:31 to 9999-12-31 23:59 SGT.");
+ 
+     [Fact]
+-    public void HallCheckedAfterDateTime()
+-    {
+-        Assert.Equal(
+-            "Error: The hall has not been configured. Use 'hall <rows> <seatsPerRow>' first.",
+-            LastLine(Inception, "add-showing M1 2026-12-01 19:00"));
+-        Assert.Equal(
+-            "Error: Invalid date/time 'bad bad'. Use yyyy-MM-dd HH:mm (SGT).",
+-            LastLine(Inception, "add-showing M1 bad bad"));
+-    }
++    public void MovieCheckedFirst() => AssertOutput("add-showing M7 bad bad\n", "Error: Movie 'M7' not found.");
+ 
+     [Fact]
+-    public void OverlapRejected()
+-    {
+-        Assert.Equal(
+-            "Error: Showing overlaps with S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.",
+-            LastLine(Hall, Inception, Up, "add-showing M1 2026-12-01 19:00", "add-showing M2 2026-12-01 20:00"));
+-    }
++    public void HallCheckedAfterDateTime() => AssertOutput(
++        "add-movie Inception 148\nadd-showing M1 bad 19:00\nadd-showing M1 2026-12-01 19:00\n",
++        Inception,
++        Invalid("bad 19:00"),
++        "Error: The hall has not been configured. Use 'hall <rows> <seatsPerRow>' first.");
+ 
+     [Fact]
+-    public void OverlapReportsEarliestStart()
+-    {
+-        Assert.Equal(
+-            "Error: Showing overlaps with S2: Up, 2026-12-01 17:00 to 2026-12-01 18:36 SGT.",
+-            LastLine(
+-                Hall,
+-                Inception,
+-                Up,
+-                "add-showing M1 2026-12-01 19:00",
+-                "add-showing M2 2026-12-01 17:00",
+-                "add-showing M1 2026-12-01 17:30"));
+-    }
++    public void OverlapRejected() => AssertOutput(
++        "hall 3 5\nadd-movie Inception 148\nadd-movie Up 96\nadd-showing M1 2026-12-01 19:00\nadd-showing M2 2026-12-01 20:00\n",
++        Hall,
++        Inception,
++        "Movie M2 added: Up (96 min).",
++        "Showing S1 added: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.",
++        "Error: Showing overlaps with S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.");
+ 
+     [Fact]
+-    public void BackToBackAllowed()
+-    {
+-        Assert.Equal(
+-            "Showing S2 added: Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT.",
+-            LastLine(Hall, Inception, Up, "add-showing M1 2026-12-01 19:00", "add-showing M2 2026-12-01 21:28"));
+-    }
++    public void OverlapReportsEarliestStart() => AssertOutput(
++        "hall 3 5\nadd-movie Short 60\nadd-movie Long 600\nadd-showing M1 2026-12-01 12:00\nadd-showing M1 2026-12-01 10:00\nadd-showing M2 2026-12-01 09:00\nadd-showing M2 2026-12-01 03:00\n",
++        Hall,
++        "Movie M1 added: Short (60 min).",
++        "Movie M2 added: Long (600 min).",
++        "Showing S1 added: Short, 2026-12-01 12:00 to 2026-12-01 13:00 SGT.",
++        "Showing S2 added: Short, 2026-12-01 10:00 to 2026-12-01 11:00 SGT.",
++        "Error: Showing overlaps with S2: Short, 2026-12-01 10:00 to 2026-12-01 11:00 SGT.",
++        "Error: Showing overlaps with S2: Short, 2026-12-01 10:00 to 2026-12-01 11:00 SGT.");
+ 
+     [Fact]
+-    public void FailedShowingDoesNotConsumeAnID()
+-    {
+-        Assert.Equal(
+-            "Showing S2 added: Up, 2026-12-02 10:00 to 2026-12-02 11:36 SGT.",
+-            LastLine(
+-                Hall,
+-                Inception,
+-                Up,
+-                "add-showing M1 2026-12-01 19:00",
+-                "add-showing M2 2026-12-01 20:00",
+-                "add-showing M2 2026-12-02 10:00"));
+-    }
++    public void BackToBackAllowed() => AssertOutput(
++        "hall 3 5\nadd-movie Inception 148\nadd-movie Up 96\nadd-showing M1 2026-12-01 19:00\nadd-showing M2 2026-12-01 21:28\n",
++        Hall,
++        Inception,
++        "Movie M2 added: Up (96 min).",
++        "Showing S1 added: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.",
++        "Showing S2 added: Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT.");
+ 
+     [Fact]
+-    public void ListShowings()
+-    {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            Hall,
+-            Inception,
+-            Up,
+-            "add-showing M1 2026-12-01 19:00",
+-            "add-showing M2 2026-12-01 21:28",
+-            "book S1 Bob A1 A2",
+-            "showings"));
+-        Assert.EndsWith(
+-            TestHarness.Lines(
+-                "S1 | Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT | 13 of 15 available",
+-                "S2 | Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT | 15 of 15 available"),
+-            stdout);
+-    }
++    public void FailedShowingDoesNotConsumeAnID() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 2026-12-01 10:00\nadd-showing M1 2026-12-01 11:00\nadd-showing M1 2026-12-01 12:00\n",
++        Hall,
++        Up,
++        "Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.",
++        "Error: Showing overlaps with S1: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.",
++        "Showing S2 added: Up, 2026-12-01 12:00 to 2026-12-01 13:36 SGT.");
+ 
+     [Fact]
+-    public void ShowingsSortedByStart()
+-    {
+-        var (stdout, _) = TestHarness.Run(TestHarness.Lines(
+-            Hall,
+-            Inception,
+-            Up,
+-            "add-showing M2 2026-12-01 21:28",
+-            "add-showing M1 2026-12-01 19:00",
+-            "showings"));
+-        Assert.EndsWith(
+-            TestHarness.Lines(
+-                "S2 | Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT | 15 of 15 available",
+-                "S1 | Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT | 15 of 15 available"),
+-            stdout);
+-    }
++    public void ListShowings() => AssertOutput(
++        "showings\nhall 3 5\nadd-movie Inception 148\nadd-movie Up 96\nadd-showing M2 2026-12-01 21:28\nadd-showing M1 2026-12-01 19:00\nbook S2 Alice A1 A2\nshowings\n",
++        "No showings.",
++        Hall,
++        Inception,
++        "Movie M2 added: Up (96 min).",
++        "Showing S1 added: Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT.",
++        "Showing S2 added: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.",
++        "Booking B1 confirmed: Alice, S2, seats A1, A2.",
++        "S2 | Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT | 13 of 15 available",
++        "S1 | Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT | 15 of 15 available");
+ 
+     [Fact]
+-    public void NoShowings()
+-    {
+-        Assert.Equal("No showings.", LastLine("showings"));
+-    }
+-
+-    [Fact]
+-    public void PastShowingAccepted()
+-    {
+-        Assert.Equal(
+-            "Showing S1 added: Up, 2001-01-01 10:00 to 2001-01-01 11:36 SGT.",
+-            LastLine(Hall, Up, "add-showing M1 2001-01-01 10:00"));
+-    }
+-
+-    // Returns the output of the last command and asserts it printed exactly one line (drift check F-02).
+-    private static string LastLine(params string[] commands)
+-    {
+-        var before = TestHarness.Run(TestHarness.Lines(commands[..^1])).Stdout.TrimEnd('\n').Split('\n');
+-        var lines = TestHarness.Run(TestHarness.Lines(commands)).Stdout.TrimEnd('\n').Split('\n');
+-        Assert.Equal(before.Length + 1, lines.Length);
+-        return lines[^1];
+-    }
++    public void PastShowingAccepted() => AssertOutput(
++        "hall 3 5\nadd-movie Up 96\nadd-showing M1 2001-01-01 10:00\n",
++        Hall,
++        Up,
++        "Showing S1 added: Up, 2001-01-01 10:00 to 2001-01-01 11:36 SGT.");
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/TestHarness.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/TestHarness.cs
+--- tests/CinemaBooking.Tests/TestHarness.cs	2026-11-28 23:24:20
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/TestHarness.cs	2026-11-29 14:02:11
+@@ -3,7 +3,7 @@
+ 
+ namespace CinemaBooking.Tests;
+ 
+-/// <summary>Runs the console application in-process over memory streams.</summary>
++/// <summary>Runs the console app in-process over memory streams.</summary>
+ internal static class TestHarness
+ {
+     internal const string Banner =
+@@ -26,18 +26,21 @@
+         string? baseDirectory = null,
+         Stream? stdin = null)
+     {
+-        using var source = stdin ?? new MemoryStream(input);
++        using var inputStream = stdin ?? new MemoryStream(input);
+         using var output = new MemoryStream();
+-        var directory = baseDirectory ?? Directory.GetCurrentDirectory();
+         var exitCode = App.Run(
+             args ?? [],
+-            source,
++            inputStream,
+             output,
+             interactive,
+-            path => Program.OpenForReading(path.Length == 0 ? path : Path.Combine(directory, path)),
++            path => Program.OpenForReading(Resolve(path, baseDirectory)),
+             beforeExecute);
+         return (new UTF8Encoding(false).GetString(output.ToArray()), exitCode);
+     }
+ 
+-    public static string Lines(params string[] lines) => string.Join("\n", lines) + "\n";
++    /// <summary>Joins the lines with <c>\n</c> plus a final <c>\n</c>.</summary>
++    public static string Lines(params string[] lines) => string.Concat(lines.Select(l => l + "\n"));
++
++    private static string Resolve(string path, string? baseDirectory) =>
++        path.Length == 0 ? path : Path.Combine(baseDirectory ?? Directory.GetCurrentDirectory(), path);
+ }
+diff --color -ru --exclude=bin --exclude=obj tests/CinemaBooking.Tests/TokenizerTests.cs /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/TokenizerTests.cs
+--- tests/CinemaBooking.Tests/TokenizerTests.cs	2026-11-28 23:23:38
++++ /private/tmp/claude-501/-Users-joshua-projects-gic-test/0e720d1b-d4e7-4067-88ff-c142b749b9ec/scratchpad/repro-cs/tests/CinemaBooking.Tests/TokenizerTests.cs	2026-11-29 14:04:00
+@@ -6,6 +6,14 @@
+ {
+     private const string Malformed = "Error: Unterminated or malformed quoted text.";
+ 
++    private static void AssertMalformed(string line)
++    {
++        Assert.Throws<TokenizeException>(() => Tokenizer.Tokenize(line));
++        var (stdout, exitCode) = TestHarness.Run(line + "\n");
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner, Malformed), stdout);
++        Assert.Equal(1, exitCode);
++    }
++
+     [Fact]
+     public void QuotedTokenWithSpaces()
+     {
+@@ -13,48 +21,41 @@
+     }
+ 
+     [Fact]
+-    public void EmptyQuotedTokenIsAToken()
+-    {
+-        Assert.Equal(["a", "", "b"], Tokenizer.Tokenize("a \"\" b"));
+-    }
++    public void UnterminatedQuote() => AssertMalformed("add-movie \"Up 96");
+ 
+     [Fact]
+-    public void TabSeparatesTokens()
++    public void QuoteInsideAnUnquotedToken() => AssertMalformed("add-movie Up\"s 96");
++
++    [Fact]
++    public void TextImmediatelyAfterClosingQuote() => AssertMalformed("add-movie \"Up\"x 96");
++
++    [Theory]
++    [InlineData("a\tb  c", new[] { "a", "b", "c" })]
++    [InlineData(" \t a \t ", new[] { "a" })]
++    [InlineData("\"\" \"x y\"\t\"\"", new[] { "", "x y", "" })]
++    [InlineData("a \"b\tc\"", new[] { "a", "b\tc" })]
++    [InlineData("a b", new[] { "a b" })]
++    [InlineData("a\vb", new[] { "a\vb" })]
++    public void SplitsOnSpaceAndTabOnly(string line, string[] expected)
+     {
+-        Assert.Equal(["a", "b"], Tokenizer.Tokenize("\ta\t \tb\t"));
++        Assert.Equal(expected, Tokenizer.Tokenize(line));
+     }
+ 
+     [Theory]
+-    [InlineData("add-movie \"Up 96")]
+-    [InlineData("add-movie Up\"s 96")]
+-    [InlineData("add-movie \"Up\"x 96")]
+-    public void MalformedQuotesThrow(string line)
++    [InlineData("\"")]
++    [InlineData("a \"b\"\"")]
++    [InlineData("a b\"")]
++    [InlineData("\"a\"\"b\"")]
++    public void MalformedQuotesAreRejected(string line)
+     {
+         Assert.Throws<TokenizeException>(() => Tokenizer.Tokenize(line));
+     }
+ 
+     [Fact]
+-    public void UnterminatedQuote()
++    public void CommentWithQuoteIsIgnoredNotRejected()
+     {
+-        AssertMalformed("add-movie \"Up 96");
+-    }
+-
+-    [Fact]
+-    public void QuoteInsideAnUnquotedToken()
+-    {
+-        AssertMalformed("add-movie Up\"s 96");
+-    }
+-
+-    [Fact]
+-    public void TextImmediatelyAfterClosingQuote()
+-    {
+-        AssertMalformed("add-movie \"Up\"x 96");
+-    }
+-
+-    private static void AssertMalformed(string line)
+-    {
+-        var (stdout, exitCode) = TestHarness.Run(line + "\n");
+-        Assert.Equal(TestHarness.Lines(TestHarness.Banner, Malformed), stdout);
+-        Assert.Equal(1, exitCode);
++        var (stdout, exitCode) = TestHarness.Run("  # say \"hi\n");
++        Assert.Equal(TestHarness.Lines(TestHarness.Banner), stdout);
++        Assert.Equal(0, exitCode);
+     }
+ }

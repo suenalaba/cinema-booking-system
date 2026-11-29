@@ -1,0 +1,14 @@
+hall 3 5
+add-movie "Inception" 148
+add-movie Up 96
+add-showing M1 2026-12-01 19:00
+add-showing m2 2026-12-01 20:00
+add-showing M2 2026-12-01 21:28
+book S1 "Alice Tan" A2 a1
+book S1 Bob a2 B3
+seats S1
+showings
+cancel B1
+bookings S1
+booking b1
+exit

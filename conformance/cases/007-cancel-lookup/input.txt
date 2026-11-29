@@ -1,0 +1,22 @@
+hall 2 3
+add-movie Up 96
+add-showing M1 2026-12-01 10:00
+add-showing M1 2026-12-01 12:00
+book S1 "Alice Tan" A1 A2
+book S1 Bob B3
+book S2 Carol A1
+bookings S1
+cancel b1
+cancel B1
+cancel B9
+cancel X1
+booking b1
+booking B2
+booking B0
+bookings s1
+bookings S2
+bookings S3
+book S1 Dave A1
+seats S1
+bookings S1
+exit

@@ -1,0 +1,14 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 1 row x 1 seat (1 seat).
+Movie M1 added: Up (96 min).
+Showing S1 added: Up, 0001-01-01 00:00 to 0001-01-01 01:36 SGT.
+Error: Invalid date/time '1900-02-29 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Showing S2 added: Up, 2000-02-29 10:00 to 2000-02-29 11:36 SGT.
+Error: Invalid date/time '2100-02-29 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Showing S3 added: Up, 2024-02-29 23:00 to 2024-03-01 00:36 SGT.
+Error: Invalid date/time '٢٠٢٦-12-01 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-1-01 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+S1 | Up, 0001-01-01 00:00 to 0001-01-01 01:36 SGT | 1 of 1 available
+S2 | Up, 2000-02-29 10:00 to 2000-02-29 11:36 SGT | 1 of 1 available
+S3 | Up, 2024-02-29 23:00 to 2024-03-01 00:36 SGT | 1 of 1 available
+Goodbye.

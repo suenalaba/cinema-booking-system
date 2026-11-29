@@ -1,0 +1,39 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 2 rows x 3 seats (6 seats).
+Movie M1 added: Up (96 min).
+Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.
+Showing S2 added: Up, 2026-12-01 12:00 to 2026-12-01 13:36 SGT.
+Booking B1 confirmed: Alice Tan, S1, seats A1, A2.
+Booking B2 confirmed: Bob, S1, seats B3.
+Booking B3 confirmed: Carol, S2, seats A1.
+B1 | Alice Tan | A1, A2
+B2 | Bob | B3
+Booking B1 cancelled. Seats released: A1, A2.
+Error: Booking B1 is already cancelled.
+Error: Booking 'B9' not found.
+Error: Booking 'X1' not found.
+Booking B1
+Status: Cancelled
+Customer: Alice Tan
+Showing: S1, Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT
+Seats: A1, A2
+Booking B2
+Status: Active
+Customer: Bob
+Showing: S1, Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT
+Seats: B3
+Error: Booking 'B0' not found.
+B2 | Bob | B3
+B3 | Carol | A1
+Error: Showing 'S3' not found.
+Booking B4 confirmed: Dave, S1, seats A1.
+Seat map for S1: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT
+  SCREEN
+   1  2  3
+A  X  .  .
+B  .  .  X
+Legend: . = available, X = booked
+Available: 4 of 6
+B2 | Bob | B3
+B4 | Dave | A1
+Goodbye.

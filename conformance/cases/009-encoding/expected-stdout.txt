@@ -1,0 +1,7 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+No movies.
+Error: Unknown command 'Café'. Type 'help' for a list of commands.
+Error: Unknown command 'x�y'. Type 'help' for a list of commands.
+Error: Showing '�' not found.
+Error: Unknown command 'ab'. Type 'help' for a list of commands.
+Goodbye.

@@ -1,0 +1,33 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+No showings.
+Movie M1 added: Inception (148 min).
+Movie M2 added: Up (96 min).
+Error: Movie 'M7' not found.
+Error: The hall has not been configured. Use 'hall <rows> <seatsPerRow>' first.
+Hall configured: 3 rows x 5 seats (15 seats).
+Error: Movie 'M0' not found.
+Error: Invalid date/time '2026-02-29 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-12-01 9:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-13-01 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-12-01 24:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-12-01 10:60'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '0000-01-01 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '9999-12-31 23:00'. Use yyyy-MM-dd HH:mm (SGT).
+Showing S1 added: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.
+Error: Showing overlaps with S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.
+Error: Showing overlaps with S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.
+Showing S2 added: Up, 2026-12-01 17:24 to 2026-12-01 19:00 SGT.
+Showing S3 added: Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT.
+Error: Showing overlaps with S2: Up, 2026-12-01 17:24 to 2026-12-01 19:00 SGT.
+Showing S4 added: Inception, 2026-12-31 23:00 to 2027-01-01 01:28 SGT.
+Showing S5 added: Up, 2001-01-01 10:00 to 2001-01-01 11:36 SGT.
+Showing S6 added: Up, 2028-02-29 00:00 to 2028-02-29 01:36 SGT.
+Showing S7 added: Up, 9999-12-31 22:23 to 9999-12-31 23:59 SGT.
+S5 | Up, 2001-01-01 10:00 to 2001-01-01 11:36 SGT | 15 of 15 available
+S2 | Up, 2026-12-01 17:24 to 2026-12-01 19:00 SGT | 15 of 15 available
+S1 | Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT | 15 of 15 available
+S3 | Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT | 15 of 15 available
+S4 | Inception, 2026-12-31 23:00 to 2027-01-01 01:28 SGT | 15 of 15 available
+S6 | Up, 2028-02-29 00:00 to 2028-02-29 01:36 SGT | 15 of 15 available
+S7 | Up, 9999-12-31 22:23 to 9999-12-31 23:59 SGT | 15 of 15 available
+Goodbye.

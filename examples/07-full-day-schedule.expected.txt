@@ -1,0 +1,75 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 10 rows x 16 seats (160 seats).
+Movie M1 added: Paddington in Peru (106 min).
+Movie M2 added: Moana 2 (100 min).
+Movie M3 added: Wicked (160 min).
+Movie M4 added: Gladiator II (148 min).
+Movie M5 added: Nosferatu (132 min).
+M1 | Paddington in Peru | 106 min
+M2 | Moana 2 | 100 min
+M3 | Wicked | 160 min
+M4 | Gladiator II | 148 min
+M5 | Nosferatu | 132 min
+Showing S1 added: Paddington in Peru, 2026-12-19 09:30 to 2026-12-19 11:16 SGT.
+Showing S2 added: Moana 2, 2026-12-19 11:16 to 2026-12-19 12:56 SGT.
+Showing S3 added: Wicked, 2026-12-19 12:56 to 2026-12-19 15:36 SGT.
+Showing S4 added: Gladiator II, 2026-12-19 15:36 to 2026-12-19 18:04 SGT.
+Showing S5 added: Wicked, 2026-12-19 18:04 to 2026-12-19 20:44 SGT.
+Showing S6 added: Nosferatu, 2026-12-19 20:44 to 2026-12-19 22:56 SGT.
+Showing S7 added: Gladiator II, 2026-12-19 22:56 to 2026-12-20 01:24 SGT.
+S1 | Paddington in Peru, 2026-12-19 09:30 to 2026-12-19 11:16 SGT | 160 of 160 available
+S2 | Moana 2, 2026-12-19 11:16 to 2026-12-19 12:56 SGT | 160 of 160 available
+S3 | Wicked, 2026-12-19 12:56 to 2026-12-19 15:36 SGT | 160 of 160 available
+S4 | Gladiator II, 2026-12-19 15:36 to 2026-12-19 18:04 SGT | 160 of 160 available
+S5 | Wicked, 2026-12-19 18:04 to 2026-12-19 20:44 SGT | 160 of 160 available
+S6 | Nosferatu, 2026-12-19 20:44 to 2026-12-19 22:56 SGT | 160 of 160 available
+S7 | Gladiator II, 2026-12-19 22:56 to 2026-12-20 01:24 SGT | 160 of 160 available
+Booking B1 confirmed: Tan Family, S1, seats E6, E7, E8, E9.
+Booking B2 confirmed: Rahman Family, S1, seats F5, F6, F7.
+Booking B3 confirmed: Lee Family, S2, seats D7, D8, D9, D10, D11.
+Booking B4 confirmed: Goh Mei Ling, S2, seats H1, H2.
+Booking B5 confirmed: Priya Nair, S3, seats F8, F9.
+Booking B6 confirmed: Marcus Ong, S3, seats A1.
+Booking B7 confirmed: Daniel Koh, S4, seats J15, J16.
+Booking B8 confirmed: Siti Aminah, S4, seats G7, G8, G9.
+Booking B9 confirmed: Office Party, S5, seats E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14.
+Booking B10 confirmed: Hannah Chua, S5, seats F7, F8.
+Booking B11 confirmed: Kevin Lim, S5, seats F9, F10.
+Error: Seat(s) already booked: E13, E14.
+Booking B12 confirmed: Ravi Kumar, S5, seats E15, E16, F15, F16.
+Seat map for S5: Wicked, 2026-12-19 18:04 to 2026-12-19 20:44 SGT
+                     SCREEN
+   1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16
+A  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+B  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+C  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+D  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+E  .  .  X  X  X  X  X  X  X  X  X  X  X  X  X  X
+F  .  .  .  .  .  .  X  X  X  X  .  .  .  .  X  X
+G  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+H  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+I  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+J  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+Legend: . = available, X = booked
+Available: 140 of 160
+Booking B10 cancelled. Seats released: F7, F8.
+Booking B13 confirmed: Grace Teo, S5, seats F7, F8.
+B9 | Office Party | E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14
+B11 | Kevin Lim | F9, F10
+B12 | Ravi Kumar | E15, E16, F15, F16
+B13 | Grace Teo | F7, F8
+Booking B14 confirmed: Night Owls Club, S6, seats J1, J2, J3, J4, J5, J6.
+Booking B15 confirmed: Wong Jun Jie, S7, seats H8, H9.
+Booking B14
+Status: Active
+Customer: Night Owls Club
+Showing: S6, Nosferatu, 2026-12-19 20:44 to 2026-12-19 22:56 SGT
+Seats: J1, J2, J3, J4, J5, J6
+S1 | Paddington in Peru, 2026-12-19 09:30 to 2026-12-19 11:16 SGT | 153 of 160 available
+S2 | Moana 2, 2026-12-19 11:16 to 2026-12-19 12:56 SGT | 153 of 160 available
+S3 | Wicked, 2026-12-19 12:56 to 2026-12-19 15:36 SGT | 157 of 160 available
+S4 | Gladiator II, 2026-12-19 15:36 to 2026-12-19 18:04 SGT | 155 of 160 available
+S5 | Wicked, 2026-12-19 18:04 to 2026-12-19 20:44 SGT | 140 of 160 available
+S6 | Nosferatu, 2026-12-19 20:44 to 2026-12-19 22:56 SGT | 154 of 160 available
+S7 | Gladiator II, 2026-12-19 22:56 to 2026-12-20 01:24 SGT | 158 of 160 available
+Goodbye.

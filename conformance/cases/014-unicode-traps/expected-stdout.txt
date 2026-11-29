@@ -1,0 +1,16 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Error: Unknown command '��movies'. Type 'help' for a list of commands.
+Error: Unknown command 'exıt'. Type 'help' for a list of commands.
+Error: Unknown command 'ſeats'. Type 'help' for a list of commands.
+Error: Unknown command 'booKings'. Type 'help' for a list of commands.
+Error: Rows must be a whole number from 1 to 26.
+Error: Rows must be a whole number from 1 to 26.
+Error: Rows must be a whole number from 1 to 26.
+Error: Unknown command 'movies'. Type 'help' for a list of commands.
+Error: Unknown command 'movies'. Type 'help' for a list of commands.
+Error: Unknown command 'movies '. Type 'help' for a list of commands.
+Error: Unknown command '��'. Type 'help' for a list of commands.
+Error: Unknown command '���'. Type 'help' for a list of commands.
+Error: Unknown command '����'. Type 'help' for a list of commands.
+Hall configured: 3 rows x 5 seats (15 seats).
+Goodbye.

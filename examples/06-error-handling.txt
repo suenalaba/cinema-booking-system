@@ -1,0 +1,66 @@
+# Example 06: Error handling
+#
+# Common mistakes and their exact error messages. Every error is one line that
+# starts with "Error: ". A failed command changes nothing and the session goes
+# on. Because errors occur, the exit code is 1.
+
+# Unknown command. Keywords are case-insensitive (MOVIES works), but must be
+# spelled exactly.
+MOVIES
+list
+add-film Up 96
+
+# Wrong number of arguments: the usage string is printed.
+hall 5
+add-movie Up
+seats
+book S1 Bob
+exit now
+
+# Unterminated or misplaced quotes.
+add-movie "Up 96
+add-movie Up"s 96
+
+# Scheduling before the hall exists.
+add-movie Up 96
+add-showing M1 2026-12-15 10:00
+hall 3 5
+
+# Unknown IDs.
+add-showing M9 2026-12-15 10:00
+seats S1
+booking B1
+cancel B1
+bookings S1
+
+# Bad dates and times (format is yyyy-MM-dd HH:mm, in SGT).
+add-showing M1 15-12-2026 10:00
+add-showing M1 2026-12-15 9:00
+add-showing M1 2026-12-32 10:00
+add-showing M1 2026-12-15 24:00
+add-showing M1 2026-12-15 10:00
+
+# Bad movie data.
+add-movie "" 90
+add-movie Heat 0
+add-movie Heat 601
+add-movie up 100
+
+# Bad bookings.
+book S2 Bob A1
+book S1 "   " A1
+book S1 Bob 1A
+book S1 Bob A01
+book S1 Bob D1
+book S1 Bob A6
+book S1 Bob A1 a1
+
+# IDs need the right prefix and no leading zeros.
+seats 1
+seats S01
+seats M1
+
+# Despite all those errors, nothing was booked.
+seats S1
+
+exit

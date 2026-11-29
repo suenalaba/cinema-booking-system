@@ -1,0 +1,37 @@
+# Example 02: Hall setup
+#
+# The cinema has exactly one rectangular hall. Rows are lettered A (nearest the
+# screen) to at most Z (26 rows); each row has 1 to 30 seats.
+# The hall can be reconfigured freely until the first showing is scheduled.
+# After that it is locked.
+#
+# This example contains intentional errors, so the exit code is 1.
+
+# The smallest possible hall. Note the singular nouns.
+hall 1 1
+
+# The largest possible hall.
+hall 26 30
+
+# Leading zeros in numbers are allowed.
+hall 004 06
+
+# Out-of-range sizes are rejected; the previous size (4 x 6) stays in force.
+hall 27 10
+hall 10 31
+hall 0 5
+
+# Reconfigure once more: this is the size that will be used.
+hall 3 6
+
+# Movies do not depend on the hall, but scheduling a showing does.
+add-movie "Up" 96
+add-showing M1 2026-12-06 10:00
+
+# From now on the hall is locked, even for a valid size ...
+hall 10 10
+
+# ... and the seat map still shows the 3 x 6 layout.
+seats S1
+
+exit

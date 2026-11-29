@@ -1,0 +1,47 @@
+# Example 05: Cancellation
+#
+# Cancel a booking, rebook a freed seat, try to cancel twice, and list bookings.
+# Cancelled bookings keep their ID and can still be looked up; IDs are never
+# reused.
+#
+# This example contains an intentional error (cancelling twice), so the exit
+# code is 1.
+
+hall 3 5
+add-movie "Paddington in Peru" 106
+add-showing M1 2026-12-14 11:00
+
+book S1 "Alice Tan" A1 A2
+book S1 Bob B3
+book S1 "Chen Wei" C1 C2 C3
+
+bookings S1
+
+# Bob cancels. His seat is released at once.
+cancel B2
+
+# B2 is no longer listed as an active booking.
+bookings S1
+
+# A cancelled booking can still be looked up.
+booking B2
+
+# Cancelling it again is an error.
+cancel B2
+
+# B3 is free again, so Dina can book it. She gets the next new ID, B4.
+book S1 Dina B3
+
+booking B4
+seats S1
+
+# Booking IDs may be typed in lowercase.
+cancel b1
+cancel b3
+cancel b4
+
+# No active bookings remain.
+bookings S1
+showings
+
+exit

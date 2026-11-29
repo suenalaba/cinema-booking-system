@@ -1,0 +1,20 @@
+hall 3 10
+add-movie Inception 148
+add-showing M1 2026-12-01 19:00
+book S9 "" ZZ
+book S01 Bob A1
+book S1 "  " A1
+book S1 "Ébène" A1
+book S1 Bob A1 A01 1A
+book S1 Bob Z9 A0
+book S1 Bob a11
+book S1 Bob D1
+book S1 Bob A99999999999999999999
+book S1 Bob A1 B1 b1 a1
+book S1 "Alice Tan" A2 a1
+book S1 Carol A10
+book S1 Bob A10 B1 A2 A1
+book S1 Bob B1
+book S1 Dan C10 C2 B10
+seats S1
+exit

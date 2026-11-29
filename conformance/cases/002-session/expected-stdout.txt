@@ -1,0 +1,25 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Available commands:
+  hall <rows> <seatsPerRow>                     Configure the hall (rows 1-26, seats per row 1-30).
+  add-movie <title> <minutes>                   Add a movie (title 1-100 characters, duration 1-600 minutes).
+  movies                                        List all movies.
+  add-showing <movieId> <yyyy-MM-dd> <HH:mm>    Schedule a showing of a movie (date and time in SGT).
+  showings                                      List all showings.
+  seats <showingId>                             Show the seat map of a showing.
+  book <showingId> <name> <seat> [<seat> ...]   Book one or more seats, e.g. book S1 "Jane Doe" A1 A2.
+  cancel <bookingId>                            Cancel a booking and release its seats.
+  booking <bookingId>                           Show a booking.
+  bookings <showingId>                          List the active bookings of a showing.
+  help                                          Show this help.
+  exit                                          Exit the application.
+Error: Usage: help
+Error: Unknown command 'Delete'. Type 'help' for a list of commands.
+Error: Unknown command ''. Type 'help' for a list of commands.
+Error: Usage: exit
+Error: Unterminated or malformed quoted text.
+Error: Unterminated or malformed quoted text.
+Error: Unterminated or malformed quoted text.
+Error: Usage: book <showingId> <name> <seat> [<seat> ...]
+Error: Showing 's 1' not found.
+No movies.
+Goodbye.

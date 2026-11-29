@@ -1,0 +1,16 @@
+help
+
+   	
+# comment
+   # indented
+HELP extra
+Delete S1
+""
+exit now
+add-movie "Up 96
+add-movie Up"s 96
+add-movie "Up"x 96
+book S1 Bob
+seats "s 1"
+MoViEs
+exit

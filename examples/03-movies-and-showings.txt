@@ -1,0 +1,51 @@
+# Example 03: Movies and showings
+#
+# Several movies (titles with spaces are quoted), showings across several
+# December dates, listing, and the overlap rule.
+#
+# Each showing occupies the half-open interval [start, end): a showing may start
+# exactly when the previous one ends, but not one minute earlier.
+# All times are SGT (UTC+08:00).
+#
+# This example contains an intentional overlap error, so the exit code is 1.
+
+hall 8 12
+
+# Before anything is added, both lists are empty.
+movies
+showings
+
+add-movie "The Matrix" 136
+add-movie "Spirited Away" 125
+add-movie Up 96
+# Surrounding spaces inside the quotes are trimmed from the title.
+add-movie "  Dune: Part Two  " 166
+
+# Titles are unique, compared case-insensitively.
+add-movie "the matrix" 140
+
+movies
+
+# Showings on 10 December. The Matrix runs 19:00 to 21:16.
+add-showing M1 2026-12-10 19:00
+
+# Starting at 21:15 would overlap The Matrix by one minute: rejected.
+add-showing M3 2026-12-10 21:15
+
+# Starting at exactly 21:16, when The Matrix ends, is allowed (back-to-back).
+add-showing M3 2026-12-10 21:16
+
+# A matinee earlier the same day.
+add-showing M2 2026-12-10 14:00
+
+# A late showing that ends after midnight, on the next date.
+add-showing M4 2026-12-10 22:52
+
+# Showings on other dates. Identifiers keep counting in order of creation.
+add-showing M2 2026-12-12 11:30
+add-showing M1 2026-12-11 20:00
+
+# Showings are listed by start time, not by identifier.
+showings
+
+exit

@@ -1,0 +1,11 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 1 row x 1 seat (1 seat).
+Movie M1 added: Up (96 min).
+Error: Movie 'm9' not found.
+Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.
+Error: Showing 's9' not found.
+Error: Showing 's9' not found.
+Error: Showing 's9' not found.
+Error: Booking 'b9' not found.
+Error: Booking 'b9' not found.
+Goodbye.

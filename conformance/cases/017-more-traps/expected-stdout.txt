@@ -1,0 +1,16 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 2 rows x 3 seats (6 seats).
+Error: Title must be 1 to 100 printable ASCII characters.
+Error: Title must be 1 to 100 printable ASCII characters.
+Movie M1 added: Up (96 min).
+Error: Duration must be a whole number of minutes from 1 to 600.
+Error: Duration must be a whole number of minutes from 1 to 600.
+Error: Movie 'M١' not found.
+Error: Movie 'M+1' not found.
+Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.
+Error: Customer name must be 1 to 50 printable ASCII characters.
+Error: Invalid seat 'A١'. Use a row letter followed by a seat number, e.g. A1.
+Error: Invalid seat 'A+1'. Use a row letter followed by a seat number, e.g. A1.
+Booking B1 confirmed: Bob, S1, seats A1.
+Error: Unknown command 'movies'. Type 'help' for a list of commands.
+Error: Unknown command '�'. Type 'help' for a list of commands.

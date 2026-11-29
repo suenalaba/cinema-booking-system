@@ -1,0 +1,47 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+No movies.
+Error: Unknown command 'list'. Type 'help' for a list of commands.
+Error: Unknown command 'add-film'. Type 'help' for a list of commands.
+Error: Usage: hall <rows> <seatsPerRow>
+Error: Usage: add-movie <title> <minutes>
+Error: Usage: seats <showingId>
+Error: Usage: book <showingId> <name> <seat> [<seat> ...]
+Error: Usage: exit
+Error: Unterminated or malformed quoted text.
+Error: Unterminated or malformed quoted text.
+Movie M1 added: Up (96 min).
+Error: The hall has not been configured. Use 'hall <rows> <seatsPerRow>' first.
+Hall configured: 3 rows x 5 seats (15 seats).
+Error: Movie 'M9' not found.
+Error: Showing 'S1' not found.
+Error: Booking 'B1' not found.
+Error: Booking 'B1' not found.
+Error: Showing 'S1' not found.
+Error: Invalid date/time '15-12-2026 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-12-15 9:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-12-32 10:00'. Use yyyy-MM-dd HH:mm (SGT).
+Error: Invalid date/time '2026-12-15 24:00'. Use yyyy-MM-dd HH:mm (SGT).
+Showing S1 added: Up, 2026-12-15 10:00 to 2026-12-15 11:36 SGT.
+Error: Title must be 1 to 100 printable ASCII characters.
+Error: Duration must be a whole number of minutes from 1 to 600.
+Error: Duration must be a whole number of minutes from 1 to 600.
+Error: A movie titled 'Up' already exists (M1).
+Error: Showing 'S2' not found.
+Error: Customer name must be 1 to 50 printable ASCII characters.
+Error: Invalid seat '1A'. Use a row letter followed by a seat number, e.g. A1.
+Error: Invalid seat 'A01'. Use a row letter followed by a seat number, e.g. A1.
+Error: Seat 'D1' does not exist in this hall (rows A-C, seats 1-5).
+Error: Seat 'A6' does not exist in this hall (rows A-C, seats 1-5).
+Error: Seat 'A1' was requested more than once.
+Error: Showing '1' not found.
+Error: Showing 'S01' not found.
+Error: Showing 'M1' not found.
+Seat map for S1: Up, 2026-12-15 10:00 to 2026-12-15 11:36 SGT
+     SCREEN
+   1  2  3  4  5
+A  .  .  .  .  .
+B  .  .  .  .  .
+C  .  .  .  .  .
+Legend: . = available, X = booked
+Available: 15 of 15
+Goodbye.

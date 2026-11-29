@@ -1,0 +1,53 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 4 rows x 10 seats (40 seats).
+Movie M1 added: Spirited Away (125 min).
+Showing S1 added: Spirited Away, 2026-12-13 15:00 to 2026-12-13 17:05 SGT.
+Seat map for S1: Spirited Away, 2026-12-13 15:00 to 2026-12-13 17:05 SGT
+            SCREEN
+   1  2  3  4  5  6  7  8  9 10
+A  .  .  .  .  .  .  .  .  .  .
+B  .  .  .  .  .  .  .  .  .  .
+C  .  .  .  .  .  .  .  .  .  .
+D  .  .  .  .  .  .  .  .  .  .
+Legend: . = available, X = booked
+Available: 40 of 40
+Booking B1 confirmed: Alice Tan, S1, seats B1, B2, B10.
+Booking B2 confirmed: Bob, S1, seats A5.
+Booking B3 confirmed: The Lim Family, S1, seats D4, D5, D6, D7.
+Seat map for S1: Spirited Away, 2026-12-13 15:00 to 2026-12-13 17:05 SGT
+            SCREEN
+   1  2  3  4  5  6  7  8  9 10
+A  .  .  .  .  X  .  .  .  .  .
+B  X  X  .  .  .  .  .  .  .  X
+C  .  .  .  .  .  .  .  .  .  .
+D  .  .  .  X  X  X  X  .  .  .
+Legend: . = available, X = booked
+Available: 32 of 40
+Error: Seat(s) already booked: A5.
+Error: Seat(s) already booked: A5, D4, D7.
+Error: Seat 'C1' was requested more than once.
+Seat map for S1: Spirited Away, 2026-12-13 15:00 to 2026-12-13 17:05 SGT
+            SCREEN
+   1  2  3  4  5  6  7  8  9 10
+A  .  .  .  .  X  .  .  .  .  .
+B  X  X  .  .  .  .  .  .  .  X
+C  .  .  .  .  .  .  .  .  .  .
+D  .  .  .  X  X  X  X  .  .  .
+Legend: . = available, X = booked
+Available: 32 of 40
+Booking B4 confirmed: Carol, S1, seats A4, A6.
+Seat map for S1: Spirited Away, 2026-12-13 15:00 to 2026-12-13 17:05 SGT
+            SCREEN
+   1  2  3  4  5  6  7  8  9 10
+A  .  .  .  X  X  X  .  .  .  .
+B  X  X  .  .  .  .  .  .  .  X
+C  .  .  .  .  .  .  .  .  .  .
+D  .  .  .  X  X  X  X  .  .  .
+Legend: . = available, X = booked
+Available: 30 of 40
+B1 | Alice Tan | B1, B2, B10
+B2 | Bob | A5
+B3 | The Lim Family | D4, D5, D6, D7
+B4 | Carol | A4, A6
+S1 | Spirited Away, 2026-12-13 15:00 to 2026-12-13 17:05 SGT | 30 of 40 available
+Goodbye.

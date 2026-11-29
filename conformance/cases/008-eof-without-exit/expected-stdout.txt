@@ -1,0 +1,10 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 1 row x 1 seat (1 seat).
+Movie M1 added: Up (96 min).
+Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.
+Seat map for S1: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT
+SCREEN
+   1
+A  .
+Legend: . = available, X = booked
+Available: 1 of 1

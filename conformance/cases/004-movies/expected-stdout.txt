@@ -1,0 +1,23 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+No movies.
+Movie M1 added: The Matrix (136 min).
+Error: Title must be 1 to 100 printable ASCII characters.
+Error: Title must be 1 to 100 printable ASCII characters.
+Error: Title must be 1 to 100 printable ASCII characters.
+Error: Duration must be a whole number of minutes from 1 to 600.
+Error: Duration must be a whole number of minutes from 1 to 600.
+Movie M2 added: Dune (155 min).
+Error: A movie titled 'Dune' already exists (M2).
+Error: Duration must be a whole number of minutes from 1 to 600.
+Error: A movie titled 'The Matrix' already exists (M1).
+Movie M3 added: Heat (170 min).
+Movie M4 added: Pipe | Dream (1 min).
+Error: Title must be 1 to 100 printable ASCII characters.
+Movie M5 added: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA (600 min).
+Error: Title must be 1 to 100 printable ASCII characters.
+M1 | The Matrix | 136 min
+M2 | Dune | 155 min
+M3 | Heat | 170 min
+M4 | Pipe | Dream | 1 min
+M5 | AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | 600 min
+Goodbye.

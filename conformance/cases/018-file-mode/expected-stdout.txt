@@ -1,0 +1,27 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 3 rows x 5 seats (15 seats).
+Movie M1 added: Inception (148 min).
+Movie M2 added: Up (96 min).
+Showing S1 added: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.
+Error: Showing overlaps with S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT.
+Showing S2 added: Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT.
+Booking B1 confirmed: Alice Tan, S1, seats A1, A2.
+Error: Seat(s) already booked: A2.
+Seat map for S1: Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT
+     SCREEN
+   1  2  3  4  5
+A  X  X  .  .  .
+B  .  .  .  .  .
+C  .  .  .  .  .
+Legend: . = available, X = booked
+Available: 13 of 15
+S1 | Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT | 13 of 15 available
+S2 | Up, 2026-12-01 21:28 to 2026-12-01 23:04 SGT | 15 of 15 available
+Booking B1 cancelled. Seats released: A1, A2.
+No active bookings for S1.
+Booking B1
+Status: Cancelled
+Customer: Alice Tan
+Showing: S1, Inception, 2026-12-01 19:00 to 2026-12-01 21:28 SGT
+Seats: A1, A2
+Goodbye.

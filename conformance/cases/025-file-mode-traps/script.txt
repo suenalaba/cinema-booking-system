@@ -1,0 +1,15 @@
+hall	2	3
+add-movie "Up" 96
+add-movie " Up" 96
+add-movie " Up	" 96
+add-movie Heat ٩٠
+add-movie Heat +90
+add-showing M١ 2026-12-01 10:00
+add-showing M+1 2026-12-01 10:00
+add-showing M1 2026-12-01 10:00
+book S1 "Bob" A1
+book S1 Bob A١
+book S1 Bob A+1
+book S1 " Bob	" A1
+movies
+�

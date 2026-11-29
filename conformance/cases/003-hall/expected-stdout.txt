@@ -1,0 +1,17 @@
+Cinema Seat Booking. All times are SGT (UTC+08:00). Type 'help' for a list of commands.
+Hall configured: 1 row x 1 seat (1 seat).
+Hall configured: 3 rows x 5 seats (15 seats).
+Error: Rows must be a whole number from 1 to 26.
+Error: Rows must be a whole number from 1 to 26.
+Error: Rows must be a whole number from 1 to 26.
+Error: Seats per row must be a whole number from 1 to 30.
+Error: Seats per row must be a whole number from 1 to 30.
+Error: Rows must be a whole number from 1 to 26.
+Error: Seats per row must be a whole number from 1 to 30.
+Error: Usage: hall <rows> <seatsPerRow>
+Movie M1 added: Up (96 min).
+Showing S1 added: Up, 2026-12-01 10:00 to 2026-12-01 11:36 SGT.
+Error: The hall cannot be changed after showings have been added.
+Error: Rows must be a whole number from 1 to 26.
+Error: The hall cannot be changed after showings have been added.
+Goodbye.

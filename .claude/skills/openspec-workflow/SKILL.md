@@ -1,0 +1,97 @@
+---
+name: openspec-workflow
+description: How to write and evolve specifications in this repo using the OpenSpec format (proposal → spec deltas → design → tasks → implement → archive), language-neutral and conformance-tested. Use before writing or changing any requirement, and before implementing or archiving a change.
+---
+
+# OpenSpec workflow (adapted)
+
+Adapted from **OpenSpec** by Fission AI (https://github.com/Fission-AI/OpenSpec, MIT licence). This project follows
+OpenSpec's directory layout and file formats by hand, without its CLI (D-012). Project-specific additions are marked
+**[project]**.
+
+## Layout
+
+```
+openspec/
+  project.md                         # context, tech stack, conventions
+  specs/<capability>/spec.md         # current truth (populated by archiving changes)
+  changes/<change-id>/
+    proposal.md                      # Why / What Changes / Impact
+    design.md                        # technical decisions (language-specific allowed here)
+    tasks.md                         # numbered implementation checklist
+    specs/<capability>/spec.md       # deltas
+  changes/archive/YYYY-MM-DD-<change-id>/
+conformance/                         # [project] language-neutral acceptance suite
+```
+
+`<change-id>` and `<capability>` are kebab-case. A change-id starts with a verb: `add-`, `update-`, `remove-`.
+
+## Spec file format
+
+A delta file contains one or more of these sections, in this order:
+`## ADDED Requirements`, `## MODIFIED Requirements`, `## REMOVED Requirements`, `## RENAMED Requirements`.
+An archived spec (`openspec/specs/<capability>/spec.md`) starts with `# <capability> Specification`, then
+`## Purpose` (one paragraph), then `## Requirements`.
+
+Each requirement:
+
+```markdown
+### Requirement: <Title Case Name>
+The system SHALL <normative statement>.
+
+#### Scenario: <short name>
+- **GIVEN** <state> (optional)
+- **WHEN** <input>
+- **THEN** <exact observable result>
+- **AND** <further result> (optional)
+```
+
+Rules:
+1. Every requirement has at least one normative keyword (SHALL or MUST) and at least one `#### Scenario:`. Exactly
+   four `#` for scenarios.
+2. MODIFIED requirements repeat the **whole** requirement, including all scenarios. REMOVED ones give a reason.
+   RENAMED ones use `- FROM: ### Requirement: Old` / `- TO: ### Requirement: New`.
+3. **[project]** Specs are language-neutral (CLAUDE.md Rule 3): no type names, library calls or runtime-specific
+   behaviour.
+4. **[project]** Scenarios quote exact output in backticks, or in fenced blocks for multi-line output. Every byte is
+   significant: spaces, punctuation, case.
+5. **[project]** Requirement names are unique across all capabilities, so other documents can cite them as
+   `<capability>/<Requirement Name>`.
+
+## Steps
+
+1. **Propose:** create `openspec/changes/<change-id>/` with `proposal.md` (sections `## Why`, `## What Changes`,
+   `## Impact`), the spec deltas, `design.md` and `tasks.md`. Add or extend conformance cases for every new
+   observable behaviour **[project]**.
+2. **Review:** run the `adversarial-review` skill (mode `spec`) on the whole change, plus `conformance/`. Triage the
+   findings, re-review, and arbitrate if needed (CLAUDE.md Rules 1 and 4).
+2a. **Owner gate [project]:** after the review passes, run an independent brief-compliance sub-agent that traces
+   `test.md` to the specs (D-028). Then write the decision review pack
+   `docs/reviews/owner-decision-review-<YYYY-MM-DD>.md` (D-023). It lists every final decision since the last approval
+   (all decisions on first use), each with Decision, Why, Trade-off and its review trail. Copy the `A-NN` rows verbatim
+   from `docs/requirements.md` §5. Present it to the owner and wait for **explicit** approval (D-016).
+3. **Implement:** work through `tasks.md` in order, ticking `- [x]` as you go. Don't add behaviour the specs don't
+   describe.
+4. **Verify:** unit tests, then the conformance suite against the built executable, then the `adversarial-review`
+   skill in mode `implementation`.
+5. **Archive:** move the change folder to `changes/archive/YYYY-MM-DD-<change-id>/`, and apply the deltas to
+   `openspec/specs/<capability>/spec.md`:
+   - ADDED: append.
+   - MODIFIED: replace the requirement by name.
+   - REMOVED: delete.
+   - RENAMED: rename.
+   When a capability spec is first created, its `## Purpose` paragraph is the "Covers" text for that capability in
+   `openspec/project.md`. Then log the archive in `docs/decisions.md`.
+
+## Structural self-check (in place of `openspec validate --strict`)
+
+Before requesting review, run `python3 tools/check_openspec.py` (a dev-time tool, D-018). It checks each delta file:
+- only allowed `##` section headers appear;
+- every `### Requirement:` contains SHALL or MUST and is followed by at least one `#### Scenario:` before the next
+  requirement;
+- every scenario has a WHEN and a THEN bullet;
+- requirement names are unique;
+- there are no HTML comments: all normative text must live inside requirements.
+
+Conformance cases are generated by `python3 tools/generate_conformance_cases.py`. Edit the generator, never the
+case files by hand.

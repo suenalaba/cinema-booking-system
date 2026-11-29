@@ -1,0 +1,32 @@
+# Example 01: Quick start
+#
+# The shortest useful session: configure the hall, add a movie, schedule a
+# showing, look at the seats, book two seats, look up the booking and exit.
+# All dates and times are Singapore Time (SGT, UTC+08:00).
+#
+# Lines whose first non-whitespace character is '#' are comments, and empty or
+# whitespace-only lines are ignored. Neither produces any output.
+
+# 1. Configure the single hall: 5 rows (A-E) of 8 seats each.
+hall 5 8
+
+# 2. Add a movie. Titles with spaces must be quoted. Duration is in minutes.
+add-movie "Inception" 148
+
+# 3. Schedule a showing of movie M1. The end time is computed from the duration.
+add-showing M1 2026-12-05 19:30
+
+# 4. Show the empty seat map. Row A is nearest the screen.
+seats S1
+
+# 5. Book two seats for one customer.
+book S1 "Jane Doe" C4 C5
+
+# 6. The booked seats are now marked X.
+seats S1
+
+# 7. Look up the booking by its ID.
+booking B1
+
+# 8. End the session.
+exit
